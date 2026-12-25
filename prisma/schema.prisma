@@ -1,0 +1,231 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model RestaurantSettings {
+  id                  String   @id @default("default")
+  name                String   @default("Saffron & Steam Café")
+  tagline             String   @default("Freshly Brewed • Warmly Served")
+  monogram            String   @default("S&S")
+  logoUrl             String?
+  accentPreset        String   @default("terracotta")
+  currencySymbol      String   @default("₹")
+  locale              String   @default("en-IN")
+  gstEnabled          Boolean  @default(true)
+  gstPercent          Float    @default(5.0)
+  gstin               String?
+  upiId               String   @default("cafe@upi")
+  upiPayeeName        String   @default("Saffron & Steam Café")
+  thermalPaperWidth   String   @default("80mm")
+  receiptFooter       String   @default("Thank you for dining with us!")
+  prepWarnMinutes     Int      @default(10)
+  prepUrgentMinutes   Int      @default(18)
+  whatsappUdhaarTpl   String   @default("Hello {name}, a friendly reminder from {restaurant} regarding your pending balance of {amount}. Thank you!")
+  whatsappBirthdayTpl String   @default("Happy Birthday {name}! Enjoy a special treat from {restaurant} this week — show this message when you visit!")
+  autoPromoteQueue    Boolean  @default(true)
+  msgQueued           String   @default("Thank you {name}! You're #{position} in our queue — we'll start crafting your order right away.")
+  msgInProcess        String   @default("Good news! We're preparing your order right now — please wait just a moment, it's coming right to {table}.")
+  msgDelivered        String   @default("Your order has been delivered to {table}! Enjoy every bite — we'd love your quick rating below.")
+  publicBaseUrl       String?
+  adminEmail          String   @default("admin@restaurant.local")
+  adminPasswordHash   String
+  adminPinHash        String
+  updatedAt           DateTime @updatedAt
+}
+
+model OfferConfig {
+  id                 String   @id @default("default")
+  restaurantId       String   @default("default")
+  isActive           Boolean  @default(true)
+  title              String   @default("10% Off Table QR Orders")
+  discountType       String   @default("PERCENT")
+  discountValue      Float    @default(10)
+  minOrderAmount     Float    @default(299)
+  stampEnabled       Boolean  @default(true)
+  stampTarget        Int      @default(10)
+  stampMinBill       Float    @default(0)
+  stampRewardPercent Float    @default(50)
+  stampMaxDiscount   Float    @default(500)
+  stampRewardText    String   @default("Up to 50% Off Your Order!")
+  updatedAt          DateTime @updatedAt
+}
+
+model PromoOffer {
+  id             String   @id @default(cuid())
+  restaurantId   String   @default("default")
+  title          String
+  kind           String   @default("DISCOUNT")
+  discountType   String   @default("PERCENT")
+  discountValue  Float    @default(10)
+  minOrderAmount Float    @default(0)
+  stampTarget    Int?
+  rewardText     String?
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+}
+
+model FloorTable {
+  id           String       @id @default(cuid())
+  restaurantId String       @default("default")
+  code         String
+  label        String
+  zone         String       @default("Main Hall")
+  seats        Int          @default(4)
+  shape        String       @default("rounded")
+  posX         Float        @default(40)
+  posY         Float        @default(40)
+  status       String       @default("EMPTY")
+  assignedTo   String?
+  orders       Order[]
+  waiterCalls  WaiterCall[]
+
+  @@unique([restaurantId, code])
+}
+
+model MenuCategory {
+  id           String     @id @default(cuid())
+  restaurantId String     @default("default")
+  name         String
+  sortOrder    Int        @default(0)
+  items        MenuItem[]
+}
+
+model MenuItem {
+  id            String       @id @default(cuid())
+  restaurantId  String       @default("default")
+  categoryId    String
+  category      MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  name          String
+  description   String?
+  price         Float
+  isVeg         Boolean      @default(true)
+  isAvailable   Boolean      @default(true)
+  prepMinutes   Int          @default(10)
+  imageUrl      String?
+  modifiersJson String       @default("[]")
+  orderItems    OrderItem[]
+}
+
+model Customer {
+  id           String         @id @default(cuid())
+  restaurantId String         @default("default")
+  name         String
+  phone        String
+  birthday     DateTime?
+  udhaarDue    Float          @default(0)
+  stamps       Int            @default(0)
+  totalVisits  Int            @default(0)
+  totalSpent   Float          @default(0)
+  notes        String?
+  createdAt    DateTime       @default(now())
+  orders       Order[]
+  ledger       UdhaarLedger[]
+  ratings      Rating[]
+
+  @@unique([restaurantId, phone])
+}
+
+model UdhaarLedger {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  type       String
+  amount     Float
+  mode       String?
+  note       String?
+  orderId    String?
+  createdAt  DateTime @default(now())
+}
+
+model Order {
+  id            String      @id @default(cuid())
+  restaurantId  String      @default("default")
+  orderNumber   Int
+  kotNumber     Int
+  source        String      @default("QR")
+  status        String      @default("NEW")
+  tableId       String?
+  table         FloorTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+  customerId    String?
+  customer      Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  guestName     String?
+  notes         String?
+  subtotal      Float       @default(0)
+  discountAmt   Float       @default(0)
+  taxAmt        Float       @default(0)
+  tipAmt        Float       @default(0)
+  total         Float       @default(0)
+  paymentStatus String      @default("UNPAID")
+  paymentMode   String?
+  cashPaid      Float       @default(0)
+  upiPaid       Float       @default(0)
+  udhaarAdded   Float       @default(0)
+  stampsEarned      Int       @default(0)
+  stampRedeemed     Boolean   @default(false)
+  queueToken        Int?
+  queueDate         String?
+  utrRef            String?
+  queuedAt          DateTime?
+  startedAt         DateTime?
+  deliveredAt       DateTime?
+  paymentVerifiedAt DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt     DateTime    @updatedAt
+  completedAt   DateTime?
+  items         OrderItem[]
+  ratings       Rating[]
+}
+
+model OrderItem {
+  id            String    @id @default(cuid())
+  orderId       String
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItemId    String?
+  menuItem      MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+  name          String
+  unitPrice     Float
+  quantity      Int
+  modifiersJson String    @default("[]")
+  note          String?
+  lineTotal     Float
+}
+
+model WaiterCall {
+  id           String     @id @default(cuid())
+  restaurantId String     @default("default")
+  tableId      String
+  table        FloorTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  reason       String
+  note         String?
+  status       String     @default("OPEN")
+  createdAt    DateTime   @default(now())
+  resolvedAt   DateTime?
+}
+
+model Rating {
+  id           String    @id @default(cuid())
+  restaurantId String    @default("default")
+  orderId      String?
+  order        Order?    @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  customerId   String?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  tableCode    String?
+  stars        Int
+  comment      String?
+  createdAt    DateTime  @default(now())
+}
+
+model Expense {
+  id           String   @id @default(cuid())
+  restaurantId String   @default("default")
+  category     String
+  description  String
+  amount       Float
+  mode         String   @default("CASH")
+  incurredAt   DateTime @default(now())
+}
