@@ -119,7 +119,9 @@ export async function GET(
         total: order.total,
         notes: order.notes,
         guestName: guestLabel,
-        customerPhone: order.customer?.phone ?? null,
+        customerPhone: order.customer?.phone
+          ? `••••••${order.customer.phone.slice(-4)}`
+          : null,
         hasBirthday: Boolean(order.customer?.birthday),
         table: order.table,
         createdAt: order.createdAt.toISOString(),
@@ -146,6 +148,8 @@ export async function GET(
         upiPayeeName: settings.upiPayeeName,
         gstEnabled: settings.gstEnabled,
         gstPercent: settings.gstPercent,
+        gstin: settings.gstin,
+        receiptFooter: settings.receiptFooter,
         googleReviewEnabled: settings.googleReviewEnabled,
         googleReviewUrl: settings.googleReviewUrl,
         googleReviewMinStars: settings.googleReviewMinStars,

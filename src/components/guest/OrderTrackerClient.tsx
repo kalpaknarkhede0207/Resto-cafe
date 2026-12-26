@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   ChefHat,
   Clock,
+  Download,
   Droplets,
   ExternalLink,
   HelpCircle,
@@ -680,26 +681,36 @@ export function OrderTrackerClient({
             <WaitingLounge tableCode={order.table?.code ?? tableCode} />
           )}
 
-          {/* Payment Verification Status Pill */}
+          {/* Payment Verification Status Pill + Customer Download Bill */}
           {order.status !== "AWAITING_PAYMENT" && (
-            <div className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-xs">
-              <span className="inline-flex items-center gap-2 font-semibold text-[var(--text-muted)]">
-                <ShieldCheck
-                  className={`h-4 w-4 ${
-                    order.paymentStatus === "PAID"
-                      ? "text-[var(--status-ok)]"
-                      : "text-[var(--status-warn)]"
-                  }`}
-                />
-                {order.paymentStatus === "PAID"
-                  ? "Payment Confirmed"
-                  : order.paymentStatus === "CASH_PENDING"
-                  ? "Pay Cash at Counter"
-                  : `Verifying UPI${order.utrRef ? ` (#${order.utrRef})` : ""}`}
-              </span>
-              <span className="font-mono font-extrabold tabular-nums">
-                {formatMoney(order.total, currency, locale)}
-              </span>
+            <div className="space-y-2">
+              <div className="flex items-center justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-xs">
+                <span className="inline-flex items-center gap-2 font-semibold text-[var(--text-muted)]">
+                  <ShieldCheck
+                    className={`h-4 w-4 ${
+                      order.paymentStatus === "PAID"
+                        ? "text-[var(--status-ok)]"
+                        : "text-[var(--status-warn)]"
+                    }`}
+                  />
+                  {order.paymentStatus === "PAID"
+                    ? "Payment Confirmed"
+                    : order.paymentStatus === "CASH_PENDING"
+                    ? "Pay Cash at Counter"
+                    : `Verifying UPI${order.utrRef ? ` (#${order.utrRef})` : ""}`}
+                </span>
+                <span className="font-mono font-extrabold tabular-nums">
+                  {formatMoney(order.total, currency, locale)}
+                </span>
+              </div>
+
+              <Link
+                href={`/t/${encodeURIComponent(tableCode)}/order/${order.id}/bill`}
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-surface)] text-xs font-extrabold text-[var(--text-primary)] transition hover:border-[var(--accent)]"
+              >
+                <Download className="h-4 w-4 text-[var(--accent)]" />
+                Download Bill / Tax Invoice (PDF)
+              </Link>
             </div>
           )}
 
