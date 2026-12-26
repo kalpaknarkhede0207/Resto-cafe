@@ -14,6 +14,7 @@ export default async function StaffPage() {
       brandName={settings?.name ?? "Resto Café"}
       monogram={settings?.monogram ?? "RC"}
       accentPreset={settings?.accentPreset ?? "terracotta"}
+      showDemoHints={process.env.NODE_ENV !== "production"}
     />
   );
 }

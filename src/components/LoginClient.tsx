@@ -24,6 +24,7 @@ interface LoginClientProps {
   monogram: string;
   accentPreset: string;
   defaultEmail: string;
+  showDemoHints?: boolean;
 }
 
 export function LoginClient({
@@ -32,6 +33,7 @@ export function LoginClient({
   monogram,
   accentPreset,
   defaultEmail,
+  showDemoHints = false,
 }: LoginClientProps) {
   const router = useRouter();
   const { theme, toggleTheme, setAccent } = useTheme();
@@ -335,12 +337,14 @@ export function LoginClient({
             </form>
           )}
 
-          <div className="mt-5 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-[11px] text-[var(--text-muted)]">
-            <span className="font-semibold text-[var(--text-primary)]">Default demo credentials:</span>{" "}
-            PIN <span className="font-mono font-bold text-[var(--accent)]">1234</span> or{" "}
-            <span className="font-mono">admin@restaurant.local</span> /{" "}
-            <span className="font-mono">Admin@123</span>. Change anytime in Settings.
-          </div>
+          {showDemoHints && (
+            <div className="mt-5 rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2.5 text-[11px] text-[var(--text-muted)]">
+              <span className="font-semibold text-[var(--text-primary)]">Default demo credentials:</span>{" "}
+              PIN <span className="font-mono font-bold text-[var(--accent)]">1234</span> or{" "}
+              <span className="font-mono">admin@restaurant.local</span> /{" "}
+              <span className="font-mono">Admin@123</span>. Change anytime in Settings.
+            </div>
+          )}
         </motion.div>
       </div>
     </div>

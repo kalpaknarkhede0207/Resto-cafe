@@ -15,13 +15,16 @@ export default async function LoginPage() {
     },
   });
 
+  const showDemoHints = process.env.NODE_ENV !== "production";
+
   return (
     <LoginClient
       brandName={settings?.name ?? "Restaurant OS"}
       tagline={settings?.tagline ?? "Unified Café & Restaurant Management"}
       monogram={settings?.monogram ?? "OS"}
       accentPreset={settings?.accentPreset ?? "terracotta"}
-      defaultEmail={settings?.adminEmail ?? "admin@restaurant.local"}
+      defaultEmail={showDemoHints ? (settings?.adminEmail ?? "admin@restaurant.local") : ""}
+      showDemoHints={showDemoHints}
     />
   );
 }

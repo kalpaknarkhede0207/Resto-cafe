@@ -7,7 +7,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin();
+  const auth = await requireAdmin(request);
   if (auth.error) return auth.error;
 
   try {
@@ -34,23 +34,47 @@ export async function PATCH(
     const mode = requestedMode ?? (order.paymentMode === "CASH" ? "CASH" : "UPI");
     const cashPaid = mode === "CASH" ? order.total : 0;
     const upiPaid = mode === "UPI" ? order.total : 0;
-    const earnStamp =
-      Boolean(order.customerId) &&
-      Boolean(offer?.stampEnabled) &&
-      order.stampsEarned === 0 &&
-      order.total >= (offer?.stampMinBill ?? 0);
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const saved = await tx.order.update({
-        where: { id },
+    const txResult = await prisma.$transaction(async (tx) => {
+      const claimed = await tx.order.updateMany({
+        where: { id, paymentStatus: { not: "PAID" } },
         data: {
           paymentStatus: "PAID",
           paymentMode: mode,
           cashPaid,
           upiPaid,
           paymentVerifiedAt: new Date(),
-          stampsEarned: earnStamp ? 1 : order.stampsEarned,
         },
+      });
+
+      if (claimed.count === 0) {
+        const current = await tx.order.findUnique({
+          where: { id },
+          include: {
+            items: true,
+            table: { select: { id: true, code: true, label: true } },
+          },
+        });
+        return { order: current, alreadyPaid: true };
+      }
+
+      const earnStamp =
+        Boolean(order.customerId) &&
+        Boolean(offer?.stampEnabled) &&
+        !order.stampRedeemed &&
+        order.total >= (offer?.stampMinBill ?? 0);
+
+      let awarded = false;
+      if (earnStamp) {
+        const stamped = await tx.order.updateMany({
+          where: { id, stampsEarned: 0 },
+          data: { stampsEarned: 1 },
+        });
+        awarded = stamped.count === 1;
+      }
+
+      const saved = await tx.order.findUniqueOrThrow({
+        where: { id },
         include: {
           items: true,
           table: { select: { id: true, code: true, label: true } },
@@ -63,14 +87,19 @@ export async function PATCH(
           data: {
             totalVisits: { increment: 1 },
             totalSpent: { increment: order.total },
-            ...(earnStamp ? { stamps: { increment: 1 } } : {}),
+            ...(awarded ? { stamps: { increment: 1 } } : {}),
           },
         });
       }
 
-      return saved;
+      return { order: saved, alreadyPaid: false };
     });
 
+    if (txResult.alreadyPaid || !txResult.order) {
+      return NextResponse.json({ order: txResult.order, alreadyPaid: true });
+    }
+
+    const updated = txResult.order;
     liveBus.emit("order:updated", { id: updated.id, paymentStatus: "PAID" });
     liveBus.emit("accounting:updated", { orderId: updated.id });
     if (order.customerId) liveBus.emit("customer:updated", { id: order.customerId });

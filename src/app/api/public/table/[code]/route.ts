@@ -91,6 +91,8 @@ export async function GET(
       })),
       categories,
       activeOrders,
+    }, {
+      headers: { "Cache-Control": "no-store" },
     });
   } catch (err) {
     console.error("Public table error:", err);

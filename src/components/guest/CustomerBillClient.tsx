@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Download, Printer } from "lucide-react";
 import { formatMoney } from "@/lib/format";
 import { formatQueueToken } from "@/lib/queue";
+import { escapeHtml, sanitizeFilenameSegment } from "@/lib/security";
 
 interface BillProps {
   tableCode: string;
@@ -48,12 +49,24 @@ export function CustomerBillClient({ tableCode, order, restaurant }: BillProps) 
   const halfGst = restaurant.gstPercent / 2;
 
   const downloadReceiptFile = () => {
+    const safeName = escapeHtml(restaurant.name);
+    const safeTagline = escapeHtml(restaurant.tagline);
+    const safeGstin = escapeHtml(restaurant.gstin);
+    const safeFooter = escapeHtml(restaurant.receiptFooter);
+    const safeTable = escapeHtml(order.table?.code ?? tableCode);
+    const safeGuest = escapeHtml(order.guestName);
+    const safeToken = escapeHtml(token);
+    const safeDate = escapeHtml(new Date(order.createdAt).toLocaleString(loc));
+    const safePayStatus = escapeHtml(order.paymentStatus);
+    const safePayMode = escapeHtml(order.paymentMode);
+    const safeUtr = escapeHtml(order.utrRef);
+
     const html = `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
-<title>Bill #${order.orderNumber} - ${restaurant.name}</title>
+<title>Bill #${order.orderNumber} - ${safeName}</title>
 <style>
   body{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;max-width:380px;margin:24px auto;padding:20px;border:1px dashed #999;color:#111}
   h1{font-size:18px;margin:0;text-align:center}
@@ -66,31 +79,31 @@ export function CustomerBillClient({ tableCode, order, restaurant }: BillProps) 
 </style>
 </head>
 <body>
-  <h1>${restaurant.name}</h1>
-  <p class="muted">${restaurant.tagline}</p>
-  ${restaurant.gstin ? `<p class="muted">GSTIN: ${restaurant.gstin}</p>` : ""}
+  <h1>${safeName}</h1>
+  <p class="muted">${safeTagline}</p>
+  ${restaurant.gstin ? `<p class="muted">GSTIN: ${safeGstin}</p>` : ""}
   <div class="line"></div>
-  <p style="font-size:12px;margin:2px 0"><strong>Tax Invoice #${order.orderNumber}</strong>${order.queueToken ? ` (${token})` : ""}</p>
-  <p style="font-size:11px;color:#555;margin:2px 0">Table: ${order.table?.code ?? tableCode} • ${new Date(order.createdAt).toLocaleString(loc)}</p>
-  ${order.guestName ? `<p style="font-size:11px;color:#555;margin:2px 0">Guest: ${order.guestName}</p>` : ""}
+  <p style="font-size:12px;margin:2px 0"><strong>Tax Invoice #${order.orderNumber}</strong>${order.queueToken ? ` (${safeToken})` : ""}</p>
+  <p style="font-size:11px;color:#555;margin:2px 0">Table: ${safeTable} • ${safeDate}</p>
+  ${order.guestName ? `<p style="font-size:11px;color:#555;margin:2px 0">Guest: ${safeGuest}</p>` : ""}
   <div class="line"></div>
   <table>
     <thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Amt</th></tr></thead>
     <tbody>
-      ${order.items.map((i) => `<tr><td>${i.name}</td><td class="r">${i.quantity}</td><td class="r">${formatMoney(i.lineTotal, c, loc)}</td></tr>`).join("")}
+      ${order.items.map((i) => `<tr><td>${escapeHtml(i.name)}</td><td class="r">${i.quantity}</td><td class="r">${escapeHtml(formatMoney(i.lineTotal, c, loc))}</td></tr>`).join("")}
     </tbody>
   </table>
   <div class="line"></div>
   <table>
-    <tr><td>Subtotal</td><td class="r">${formatMoney(order.subtotal, c, loc)}</td></tr>
-    ${order.discountAmt > 0 ? `<tr><td>Discount</td><td class="r">-${formatMoney(order.discountAmt, c, loc)}</td></tr>` : ""}
-    ${restaurant.gstEnabled ? `<tr><td>CGST (${halfGst.toFixed(1)}%)</td><td class="r">${formatMoney(order.taxAmt / 2, c, loc)}</td></tr><tr><td>SGST (${halfGst.toFixed(1)}%)</td><td class="r">${formatMoney(order.taxAmt / 2, c, loc)}</td></tr>` : ""}
-    ${order.tipAmt > 0 ? `<tr><td>Tip</td><td class="r">${formatMoney(order.tipAmt, c, loc)}</td></tr>` : ""}
-    <tr class="tot"><td>GRAND TOTAL</td><td class="r">${formatMoney(order.total, c, loc)}</td></tr>
+    <tr><td>Subtotal</td><td class="r">${escapeHtml(formatMoney(order.subtotal, c, loc))}</td></tr>
+    ${order.discountAmt > 0 ? `<tr><td>Discount</td><td class="r">-${escapeHtml(formatMoney(order.discountAmt, c, loc))}</td></tr>` : ""}
+    ${restaurant.gstEnabled ? `<tr><td>CGST (${halfGst.toFixed(1)}%)</td><td class="r">${escapeHtml(formatMoney(order.taxAmt / 2, c, loc))}</td></tr><tr><td>SGST (${halfGst.toFixed(1)}%)</td><td class="r">${escapeHtml(formatMoney(order.taxAmt / 2, c, loc))}</td></tr>` : ""}
+    ${order.tipAmt > 0 ? `<tr><td>Tip</td><td class="r">${escapeHtml(formatMoney(order.tipAmt, c, loc))}</td></tr>` : ""}
+    <tr class="tot"><td>GRAND TOTAL</td><td class="r">${escapeHtml(formatMoney(order.total, c, loc))}</td></tr>
   </table>
   <div class="line"></div>
-  <p class="muted">Payment: <strong>${order.paymentStatus}${order.paymentMode ? ` (${order.paymentMode})` : ""}</strong>${order.utrRef ? ` • Ref #${order.utrRef}` : ""}</p>
-  <p class="muted">${restaurant.receiptFooter}</p>
+  <p class="muted">Payment: <strong>${safePayStatus}${order.paymentMode ? ` (${safePayMode})` : ""}</strong>${order.utrRef ? ` • Ref #${safeUtr}` : ""}</p>
+  <p class="muted">${safeFooter}</p>
 </body>
 </html>`;
 
@@ -98,7 +111,7 @@ export function CustomerBillClient({ tableCode, order, restaurant }: BillProps) 
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `Bill-${order.orderNumber}-${restaurant.name.replace(/\s+/g, "-")}.html`;
+    a.download = `Bill-${order.orderNumber}-${sanitizeFilenameSegment(restaurant.name)}.html`;
     document.body.appendChild(a);
     a.click();
     a.remove();

@@ -25,7 +25,7 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin();
+  const auth = await requireAdmin(request);
   if (auth.error) return auth.error;
 
   try {
@@ -147,34 +147,35 @@ export async function POST(
       });
 
       if (customerId) {
-        const cust = await tx.customer.findUnique({ where: { id: customerId } });
-        if (cust) {
-          let nextStamps = cust.stamps + stampsEarned;
-          if (parsed.data.redeemStamp && offer) {
-            nextStamps = Math.max(0, cust.stamps - offer.stampTarget);
-          }
-          await tx.customer.update({
-            where: { id: customerId },
+        let redeemed = false;
+        if (parsed.data.redeemStamp && offer && offer.stampTarget > 0) {
+          const debited = await tx.customer.updateMany({
+            where: { id: customerId, stamps: { gte: offer.stampTarget } },
+            data: { stamps: { decrement: offer.stampTarget } },
+          });
+          redeemed = debited.count === 1;
+        }
+        await tx.customer.update({
+          where: { id: customerId },
+          data: {
+            totalVisits: { increment: 1 },
+            totalSpent: { increment: totals.total },
+            udhaarDue: { increment: udhaarAdded },
+            ...(stampsEarned > 0 && !redeemed ? { stamps: { increment: stampsEarned } } : {}),
+          },
+        });
+
+        if (udhaarAdded > 0) {
+          await tx.udhaarLedger.create({
             data: {
-              totalVisits: { increment: 1 },
-              totalSpent: { increment: totals.total },
-              udhaarDue: { increment: udhaarAdded },
-              stamps: nextStamps,
+              customerId,
+              type: "DEBIT",
+              amount: udhaarAdded,
+              mode: "ORDER",
+              orderId: order.id,
+              note: `Bill #${order.orderNumber}`,
             },
           });
-
-          if (udhaarAdded > 0) {
-            await tx.udhaarLedger.create({
-              data: {
-                customerId,
-                type: "DEBIT",
-                amount: udhaarAdded,
-                mode: "ORDER",
-                orderId: order.id,
-                note: `Bill #${order.orderNumber}`,
-              },
-            });
-          }
         }
       }
 

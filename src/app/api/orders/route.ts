@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { liveBus } from "@/lib/events";
 import { calculateBillTotals } from "@/lib/format";
+import { nextCounterValue } from "@/lib/counters";
+import { PricingError, resolveOrderItems } from "@/lib/order-pricing";
 import { getTodayKey } from "@/lib/queue";
 
 const createOrderSchema = z.object({
@@ -18,10 +20,10 @@ const createOrderSchema = z.object({
         menuItemId: z.string(),
         quantity: z.number().int().min(1).max(50),
         modifiers: z
-          .array(z.object({ label: z.string(), priceDelta: z.number() }))
+          .array(z.object({ label: z.string().max(80), priceDelta: z.number().optional() }))
           .optional()
           .default([]),
-        note: z.string().optional(),
+        note: z.string().max(160).optional(),
       })
     )
     .min(1),
@@ -45,7 +47,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireAdmin();
+  const auth = await requireAdmin(request);
   if (auth.error) return auth.error;
 
   try {
@@ -55,35 +57,29 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid order data" }, { status: 400 });
     }
 
-    const [settings, offer, menuRows, lastOrder] = await Promise.all([
+    const [settings, offer, menuRows] = await Promise.all([
       prisma.restaurantSettings.findUnique({ where: { id: "default" } }),
       prisma.offerConfig.findUnique({ where: { id: "default" } }),
       prisma.menuItem.findMany({
         where: { id: { in: parsed.data.items.map((i) => i.menuItemId) } },
       }),
-      prisma.order.findFirst({ orderBy: { orderNumber: "desc" } }),
     ]);
 
     if (!settings) {
       return NextResponse.json({ error: "Settings missing" }, { status: 500 });
     }
 
-    const menuMap = new Map(menuRows.map((m) => [m.id, m]));
-    const orderItemsData = parsed.data.items.map((line) => {
-      const m = menuMap.get(line.menuItemId);
-      if (!m) throw new Error(`Missing item ${line.menuItemId}`);
-      const delta = line.modifiers.reduce((s, mod) => s + (mod.priceDelta || 0), 0);
-      const unitPrice = m.price + delta;
-      return {
-        menuItemId: m.id,
-        name: m.name,
-        unitPrice,
-        quantity: line.quantity,
-        modifiersJson: JSON.stringify(line.modifiers),
-        note: line.note || null,
-        lineTotal: unitPrice * line.quantity,
-      };
-    });
+    let orderItemsData;
+    try {
+      orderItemsData = resolveOrderItems(menuRows, parsed.data.items, {
+        enforceAvailability: false,
+      });
+    } catch (e) {
+      if (e instanceof PricingError) {
+        return NextResponse.json({ error: e.message }, { status: 400 });
+      }
+      throw e;
+    }
 
     const subtotal = orderItemsData.reduce((s, i) => s + i.lineTotal, 0);
     let discountAmt = 0;
@@ -102,57 +98,66 @@ export async function POST(request: Request) {
     });
 
     const todayKey = getTodayKey();
-    const [maxTokenRow, inProcessCount] = await Promise.all([
-      prisma.order.findFirst({
-        where: { queueDate: todayKey, queueToken: { not: null } },
-        orderBy: { queueToken: "desc" },
-        select: { queueToken: true },
-      }),
-      prisma.order.count({
-        where: { status: { in: ["IN_PROCESS", "PREPARING"] } },
-      }),
-    ]);
-    const nextToken = (maxTokenRow?.queueToken ?? 0) + 1;
-    const startNow = inProcessCount === 0 && settings.autoPromoteQueue;
     const now = new Date();
 
-    const order = await prisma.order.create({
-      data: {
-        orderNumber: (lastOrder?.orderNumber ?? 1000) + 1,
-        kotNumber: (lastOrder?.kotNumber ?? 0) + 1,
-        queueToken: nextToken,
-        queueDate: todayKey,
-        source: parsed.data.source,
-        status: startNow ? "IN_PROCESS" : "QUEUED",
-        tableId: parsed.data.tableId || null,
-        customerId: parsed.data.customerId || null,
-        guestName: parsed.data.guestName || null,
-        notes: parsed.data.notes || null,
-        subtotal: totals.subtotal,
-        discountAmt: totals.discountAmt,
-        taxAmt: totals.taxAmt,
-        total: totals.total,
-        paymentStatus: "UNPAID",
-        queuedAt: now,
-        startedAt: startNow ? now : null,
-        items: { create: orderItemsData },
-      },
-      include: {
-        items: true,
-        table: { select: { id: true, code: true, label: true } },
-        customer: { select: { id: true, name: true, phone: true, stamps: true, udhaarDue: true } },
-      },
+    const order = await prisma.$transaction(async (tx) => {
+      const [inProcessCount, nextOrderNumber, nextKotNumber, nextToken] = await Promise.all([
+        tx.order.count({
+          where: { status: { in: ["IN_PROCESS", "PREPARING"] } },
+        }),
+        nextCounterValue(tx, { scope: "ORDER_NUMBER", dateKey: "GLOBAL", seedFloor: 1000 }),
+        nextCounterValue(tx, { scope: "KOT_NUMBER", dateKey: "GLOBAL", seedFloor: 0 }),
+        nextCounterValue(tx, { scope: "QUEUE_TOKEN", dateKey: todayKey, seedFloor: 0 }),
+      ]);
+      const startNow = inProcessCount === 0 && settings.autoPromoteQueue;
+
+      const created = await tx.order.create({
+        data: {
+          orderNumber: nextOrderNumber,
+          kotNumber: nextKotNumber,
+          queueToken: nextToken,
+          queueDate: todayKey,
+          source: parsed.data.source,
+          status: startNow ? "IN_PROCESS" : "QUEUED",
+          tableId: parsed.data.tableId || null,
+          customerId: parsed.data.customerId || null,
+          guestName: parsed.data.guestName || null,
+          notes: parsed.data.notes || null,
+          subtotal: totals.subtotal,
+          discountAmt: totals.discountAmt,
+          taxAmt: totals.taxAmt,
+          total: totals.total,
+          paymentStatus: "UNPAID",
+          queuedAt: now,
+          startedAt: startNow ? now : null,
+          items: { create: orderItemsData },
+        },
+        include: {
+          items: true,
+          table: { select: { id: true, code: true, label: true } },
+          customer: { select: { id: true, name: true, phone: true, stamps: true, udhaarDue: true } },
+        },
+      });
+
+      if (parsed.data.tableId) {
+        await tx.floorTable.update({
+          where: { id: parsed.data.tableId },
+          data: { status: "ORDERING" },
+        });
+      }
+
+      return created;
     });
 
     if (parsed.data.tableId) {
-      await prisma.floorTable.update({
-        where: { id: parsed.data.tableId },
-        data: { status: "ORDERING" },
-      });
       liveBus.emit("table:updated", { id: parsed.data.tableId, status: "ORDERING" });
     }
 
-    liveBus.emit("order:created", { id: order.id, orderNumber: order.orderNumber, queueToken: nextToken });
+    liveBus.emit("order:created", {
+      id: order.id,
+      orderNumber: order.orderNumber,
+      queueToken: order.queueToken,
+    });
     liveBus.emit("queue:updated", { id: order.id, status: order.status });
     return NextResponse.json({ order }, { status: 201 });
   } catch (err) {

@@ -5,10 +5,10 @@ import { liveBus } from "@/lib/events";
 import { formatQueueToken } from "@/lib/queue";
 
 export async function POST(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin();
+  const auth = await requireAdmin(request);
   if (auth.error) return auth.error;
 
   try {
@@ -24,6 +24,27 @@ export async function POST(
 
     const now = new Date();
     const result = await prisma.$transaction(async (tx) => {
+      // Atomic status claim ensures double-taps cannot award duplicate stamps or double-promote.
+      const claimed = await tx.order.updateMany({
+        where: { id, status: { not: "DELIVERED" } },
+        data: {
+          status: "DELIVERED",
+          deliveredAt: now,
+          completedAt: now,
+        },
+      });
+
+      if (claimed.count === 0) {
+        const existingDelivered = await tx.order.findUnique({
+          where: { id },
+          include: {
+            items: true,
+            table: { select: { id: true, code: true, label: true } },
+          },
+        });
+        return { delivered: existingDelivered, promoted: null, alreadyDelivered: true };
+      }
+
       const [settings, offer] = await Promise.all([
         tx.restaurantSettings.findUnique({ where: { id: "default" } }),
         tx.offerConfig.findUnique({ where: { id: "default" } }),
@@ -33,32 +54,30 @@ export async function POST(
         Boolean(target.customerId) &&
         Boolean(offer?.stampEnabled) &&
         !target.stampRedeemed &&
-        target.stampsEarned === 0 &&
         target.total >= (offer?.stampMinBill ?? 0);
 
-      // 1. Mark target order DELIVERED (+1 stamp if eligible and not already awarded)
-      const delivered = await tx.order.update({
+      if (shouldAwardStamp && target.customerId) {
+        const stamped = await tx.order.updateMany({
+          where: { id, stampsEarned: 0 },
+          data: { stampsEarned: 1 },
+        });
+        if (stamped.count === 1) {
+          await tx.customer.update({
+            where: { id: target.customerId },
+            data: { stamps: { increment: 1 } },
+          });
+        }
+      }
+
+      const delivered = await tx.order.findUniqueOrThrow({
         where: { id },
-        data: {
-          status: "DELIVERED",
-          deliveredAt: now,
-          completedAt: now,
-          ...(shouldAwardStamp ? { stampsEarned: 1 } : {}),
-        },
         include: {
           items: true,
           table: { select: { id: true, code: true, label: true } },
         },
       });
 
-      if (shouldAwardStamp && target.customerId) {
-        await tx.customer.update({
-          where: { id: target.customerId },
-          data: { stamps: { increment: 1 } },
-        });
-      }
-
-      // 2. Free table if no other active orders remain on it
+      // Free table if no other active orders remain on it
       if (target.tableId) {
         const remaining = await tx.order.count({
           where: {
@@ -75,7 +94,7 @@ export async function POST(
         }
       }
 
-      // 3. Auto-promote oldest QUEUED order to IN_PROCESS
+      // Auto-promote oldest QUEUED order to IN_PROCESS
       let promoted = null;
       if (settings?.autoPromoteQueue ?? true) {
         const nextQueued = await tx.order.findFirst({
@@ -100,8 +119,16 @@ export async function POST(
         }
       }
 
-      return { delivered, promoted };
+      return { delivered, promoted, alreadyDelivered: false };
     });
+
+    if (result.alreadyDelivered || !result.delivered) {
+      return NextResponse.json({
+        delivered: result.delivered,
+        promoted: null,
+        alreadyDelivered: true,
+      });
+    }
 
     liveBus.emit("order:delivered", {
       id: result.delivered.id,

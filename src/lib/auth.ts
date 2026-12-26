@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
+import { assertSameOrigin } from "./security";
 import {
   SESSION_COOKIE_NAME,
   SESSION_TTL_SECONDS,
@@ -8,6 +9,12 @@ import {
   verifySessionToken,
   type SessionPayload,
 } from "./session-edge";
+
+function isSecureCookie(): boolean {
+  if (process.env.COOKIE_SECURE === "false") return false;
+  if (process.env.COOKIE_SECURE === "true") return true;
+  return process.env.NODE_ENV === "production";
+}
 
 export function hashSecret(plain: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
@@ -32,9 +39,13 @@ export async function getAdminSession(): Promise<SessionPayload | null> {
   return verifySessionToken(token);
 }
 
-export async function requireAdmin(): Promise<
+export async function requireAdmin(request?: Request): Promise<
   { session: SessionPayload; error?: undefined } | { session?: undefined; error: NextResponse }
 > {
+  if (request && request.method !== "GET" && request.method !== "HEAD") {
+    const originErr = assertSameOrigin(request);
+    if (originErr) return { error: originErr };
+  }
   const session = await getAdminSession();
   if (!session) {
     return {
@@ -51,7 +62,7 @@ export async function setAdminSessionCookie(response: NextResponse, email: strin
     value: token,
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.COOKIE_SECURE === "true",
+    secure: isSecureCookie(),
     path: "/",
     maxAge: SESSION_TTL_SECONDS,
   });
@@ -63,6 +74,7 @@ export function clearAdminSessionCookie(response: NextResponse) {
     value: "",
     httpOnly: true,
     sameSite: "lax",
+    secure: isSecureCookie(),
     path: "/",
     maxAge: 0,
   });

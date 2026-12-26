@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { liveBus } from "@/lib/events";
+import { enforceRateLimit, PUBLIC_RATING_RULE } from "@/lib/rate-limit";
 
 const ratingSchema = z.object({
   tableCode: z.string().optional(),
@@ -11,6 +12,9 @@ const ratingSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const limited = await enforceRateLimit(request, PUBLIC_RATING_RULE);
+  if (limited) return limited;
+
   try {
     const body = await request.json();
     const parsed = ratingSchema.safeParse(body);

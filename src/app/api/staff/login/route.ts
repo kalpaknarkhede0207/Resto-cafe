@@ -3,12 +3,19 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verifySecret } from "@/lib/auth";
 import { setStaffSessionCookie } from "@/lib/staff-auth";
+import { enforceRateLimit, STAFF_LOGIN_RULE } from "@/lib/rate-limit";
+import { assertSameOrigin } from "@/lib/security";
 
 const loginSchema = z.object({
   pin: z.string().regex(/^\d{4}$/, "PIN must be 4 digits"),
 });
 
 export async function POST(request: Request) {
+  const originErr = assertSameOrigin(request);
+  if (originErr) return originErr;
+  const limited = await enforceRateLimit(request, STAFF_LOGIN_RULE);
+  if (limited) return limited;
+
   const body = await request.json();
   const parsed = loginSchema.safeParse(body);
   if (!parsed.success) {

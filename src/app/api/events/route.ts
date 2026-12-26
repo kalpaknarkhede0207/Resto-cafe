@@ -5,7 +5,7 @@ import { liveBus, type LiveEventPayload } from "@/lib/events";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await getAdminSession();
   if (!session) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -37,12 +37,14 @@ export async function GET() {
       cleanup = () => {
         clearInterval(heartbeat);
         unsubscribe();
+        request.signal.removeEventListener("abort", cleanup);
         try {
           controller.close();
         } catch {
           // already closed
         }
       };
+      request.signal.addEventListener("abort", cleanup, { once: true });
     },
     cancel() {
       cleanup();

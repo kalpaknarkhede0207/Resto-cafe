@@ -3,8 +3,19 @@ export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
 
 const encoder = new TextEncoder();
 
+export function getSessionSecret(): string {
+  const configured = process.env.SESSION_SECRET?.trim();
+  if (configured && configured.length >= 32) {
+    return configured;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("SESSION_SECRET must be set (>= 32 characters) in production.");
+  }
+  return configured || "dev-only-local-session-secret-not-for-prod";
+}
+
 function getSecret(): string {
-  return process.env.SESSION_SECRET || "restaurant-os-default-dev-secret-change-me";
+  return getSessionSecret();
 }
 
 function bytesToHex(bytes: Uint8Array): string {

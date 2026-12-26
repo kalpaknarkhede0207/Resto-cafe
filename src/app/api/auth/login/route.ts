@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { setAdminSessionCookie, verifySecret } from "@/lib/auth";
+import { ADMIN_LOGIN_RULE, enforceRateLimit } from "@/lib/rate-limit";
+import { assertSameOrigin } from "@/lib/security";
 
 const loginSchema = z.union([
   z.object({
@@ -16,6 +18,11 @@ const loginSchema = z.union([
 ]);
 
 export async function POST(request: Request) {
+  const originErr = assertSameOrigin(request);
+  if (originErr) return originErr;
+  const limited = await enforceRateLimit(request, ADMIN_LOGIN_RULE);
+  if (limited) return limited;
+
   try {
     const body = await request.json();
     const parsed = loginSchema.safeParse(body);

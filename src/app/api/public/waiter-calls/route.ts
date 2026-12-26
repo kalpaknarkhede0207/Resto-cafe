@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { liveBus } from "@/lib/events";
+import { enforceRateLimit, PUBLIC_WAITER_CALL_RULE } from "@/lib/rate-limit";
 
 const waiterSchema = z.object({
   tableCode: z.string().min(1),
@@ -17,8 +18,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     }
 
+    const normalizedCode = parsed.data.tableCode.trim().toUpperCase();
+    const limited = await enforceRateLimit(request, PUBLIC_WAITER_CALL_RULE, normalizedCode);
+    if (limited) return limited;
+
     const table = await prisma.floorTable.findFirst({
-      where: { code: parsed.data.tableCode.trim().toUpperCase() },
+      where: { code: normalizedCode },
     });
     if (!table) {
       return NextResponse.json({ error: "Table not found" }, { status: 404 });

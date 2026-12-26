@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { liveBus } from "@/lib/events";
+import { nextCounterValue } from "@/lib/counters";
 import { formatQueueToken, getTodayKey } from "@/lib/queue";
 
 const confirmSchema = z.object({
@@ -30,7 +31,7 @@ export async function POST(
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
-    // Idempotent if already queued/processing/delivered
+    // Fast-path idempotency if already queued/processing/delivered
     if (existing.status !== "AWAITING_PAYMENT") {
       return NextResponse.json({ order: existing, alreadyConfirmed: true });
     }
@@ -38,20 +39,36 @@ export async function POST(
     const todayKey = getTodayKey();
     const cleanUtr = parsed.data.utrRef?.replace(/[^a-zA-Z0-9]/g, "").slice(-12) || null;
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const [settings, maxTokenRow, inProcessCount] = await Promise.all([
+    const txResult = await prisma.$transaction(async (tx) => {
+      // Atomic claim prevents concurrent taps from allocating two tokens for the same order.
+      const claimed = await tx.order.updateMany({
+        where: { id, status: "AWAITING_PAYMENT" },
+        data: {
+          paymentMode: parsed.data.method,
+          paymentStatus: parsed.data.method === "UPI" ? "PENDING_VERIFY" : "CASH_PENDING",
+          utrRef: cleanUtr,
+        },
+      });
+
+      if (claimed.count === 0) {
+        const current = await tx.order.findUnique({
+          where: { id },
+          include: {
+            items: true,
+            table: { select: { id: true, code: true, label: true } },
+          },
+        });
+        return { order: current, alreadyConfirmed: true };
+      }
+
+      const [settings, inProcessCount, nextToken] = await Promise.all([
         tx.restaurantSettings.findUnique({ where: { id: "default" } }),
-        tx.order.findFirst({
-          where: { queueDate: todayKey, queueToken: { not: null } },
-          orderBy: { queueToken: "desc" },
-          select: { queueToken: true },
-        }),
         tx.order.count({
           where: { status: { in: ["IN_PROCESS", "PREPARING"] } },
         }),
+        nextCounterValue(tx, { scope: "QUEUE_TOKEN", dateKey: todayKey, seedFloor: 0 }),
       ]);
 
-      const nextToken = (maxTokenRow?.queueToken ?? 0) + 1;
       const shouldStartNow = inProcessCount === 0 && (settings?.autoPromoteQueue ?? true);
       const now = new Date();
 
@@ -61,9 +78,6 @@ export async function POST(
           queueToken: nextToken,
           queueDate: todayKey,
           status: shouldStartNow ? "IN_PROCESS" : "QUEUED",
-          paymentMode: parsed.data.method,
-          paymentStatus: parsed.data.method === "UPI" ? "PENDING_VERIFY" : "CASH_PENDING",
-          utrRef: cleanUtr,
           queuedAt: now,
           startedAt: shouldStartNow ? now : null,
         },
@@ -80,9 +94,18 @@ export async function POST(
         });
       }
 
-      return saved;
+      return { order: saved, alreadyConfirmed: false };
     });
 
+    if (!txResult.order) {
+      return NextResponse.json({ error: "Order not found" }, { status: 404 });
+    }
+
+    if (txResult.alreadyConfirmed) {
+      return NextResponse.json({ order: txResult.order, alreadyConfirmed: true });
+    }
+
+    const updated = txResult.order;
     const tokenLabel = formatQueueToken(updated.queueToken);
     liveBus.emit("order:created", {
       id: updated.id,

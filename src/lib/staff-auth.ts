@@ -2,11 +2,19 @@ import crypto from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 
+import { getSessionSecret } from "./session-edge";
+
 export const STAFF_COOKIE_NAME = "ros_staff_session";
 const STAFF_TTL_SECONDS = 60 * 60 * 24 * 3; // 3 days
 
 function getSecret(): string {
-  return process.env.SESSION_SECRET || "restaurant-os-default-dev-secret-change-me";
+  return getSessionSecret();
+}
+
+function isSecureCookie(): boolean {
+  if (process.env.COOKIE_SECURE === "false") return false;
+  if (process.env.COOKIE_SECURE === "true") return true;
+  return process.env.NODE_ENV === "production";
 }
 
 export interface StaffSessionPayload {
@@ -65,7 +73,7 @@ export function setStaffSessionCookie(
     value: createStaffToken(member),
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.COOKIE_SECURE === "true",
+    secure: isSecureCookie(),
     path: "/",
     maxAge: STAFF_TTL_SECONDS,
   });
@@ -77,6 +85,7 @@ export function clearStaffSessionCookie(response: NextResponse) {
     value: "",
     httpOnly: true,
     sameSite: "lax",
+    secure: isSecureCookie(),
     path: "/",
     maxAge: 0,
   });

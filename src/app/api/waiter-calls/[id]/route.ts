@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { getAdminSession } from "@/lib/auth";
 import { getStaffSession } from "@/lib/staff-auth";
 import { liveBus } from "@/lib/events";
+import { assertSameOrigin } from "@/lib/security";
 
 const patchCallSchema = z.object({
   status: z.enum(["ACKNOWLEDGED", "RESOLVED"]),
@@ -13,6 +14,9 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
+  const originErr = assertSameOrigin(request);
+  if (originErr) return originErr;
+
   const [admin, staff] = await Promise.all([getAdminSession(), getStaffSession()]);
   if (!admin && !staff) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

@@ -16,7 +16,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin();
+  const auth = await requireAdmin(request);
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
@@ -52,10 +52,10 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _req: Request,
+  req: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireAdmin();
+  const auth = await requireAdmin(req);
   if (auth.error) return auth.error;
   const { id } = await context.params;
   await prisma.staffMember.delete({ where: { id } });

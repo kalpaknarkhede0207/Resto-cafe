@@ -85,10 +85,12 @@ export function StaffPortalClient({
   brandName,
   monogram,
   accentPreset,
+  showDemoHints = false,
 }: {
   brandName: string;
   monogram: string;
   accentPreset: string;
+  showDemoHints?: boolean;
 }) {
   const { theme, toggleTheme, setAccent } = useTheme();
   const [member, setMember] = useState<StaffMember | null>(null);
@@ -266,10 +268,12 @@ export function StaffPortalClient({
               <Delete className="h-5 w-5" />
             </button>
           </div>
-          <p className="mt-4 text-[10px] text-[var(--text-muted)]">
-            Demo Staff PINs: <span className="font-mono font-bold">2222</span> (Rohan) •{" "}
-            <span className="font-mono font-bold">3333</span> (Meera)
-          </p>
+          {showDemoHints && (
+            <p className="mt-4 text-[10px] text-[var(--text-muted)]">
+              Demo Staff PINs: <span className="font-mono font-bold">2222</span> (Rohan) •{" "}
+              <span className="font-mono font-bold">3333</span> (Meera)
+            </p>
+          )}
         </div>
       </div>
     );

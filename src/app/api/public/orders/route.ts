@@ -2,12 +2,15 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { birthdayDateFromDayMonth, calculateBillTotals } from "@/lib/format";
+import { nextCounterValue } from "@/lib/counters";
+import { PricingError, resolveOrderItems } from "@/lib/order-pricing";
+import { enforceRateLimit, PUBLIC_ORDER_RULE } from "@/lib/rate-limit";
 
 const orderItemSchema = z.object({
   menuItemId: z.string().min(1),
   quantity: z.number().int().min(1).max(50),
   modifiers: z
-    .array(z.object({ label: z.string(), priceDelta: z.number() }))
+    .array(z.object({ label: z.string().max(80), priceDelta: z.number().optional() }))
     .optional()
     .default([]),
   note: z.string().max(160).optional(),
@@ -35,50 +38,41 @@ export async function POST(request: Request) {
     const { tableCode, guestName, phone, birthdayDay, birthdayMonth, redeemStamps, notes, items } = parsed.data;
     const normalizedCode = tableCode.trim().toUpperCase();
 
-    const [table, settings, offer, menuRows, lastOrder] = await Promise.all([
+    const limited = await enforceRateLimit(request, PUBLIC_ORDER_RULE, normalizedCode);
+    if (limited) return limited;
+
+    const [table, settings, offer, menuRows] = await Promise.all([
       prisma.floorTable.findFirst({ where: { code: normalizedCode } }),
       prisma.restaurantSettings.findUnique({ where: { id: "default" } }),
       prisma.offerConfig.findUnique({ where: { id: "default" } }),
       prisma.menuItem.findMany({
         where: { id: { in: items.map((i) => i.menuItemId) } },
       }),
-      prisma.order.findFirst({ orderBy: { orderNumber: "desc" } }),
     ]);
 
     if (!table || !settings) {
       return NextResponse.json({ error: "Table not found" }, { status: 404 });
     }
 
-    const menuMap = new Map(menuRows.map((m) => [m.id, m]));
-    const orderItemsData = items.map((line) => {
-      const m = menuMap.get(line.menuItemId);
-      if (!m) {
-        throw new Error(`Menu item missing: ${line.menuItemId}`);
+    let orderItemsData;
+    try {
+      orderItemsData = resolveOrderItems(menuRows, items, { enforceAvailability: true });
+    } catch (e) {
+      if (e instanceof PricingError) {
+        return NextResponse.json({ error: e.message }, { status: 400 });
       }
-      const modDelta = line.modifiers.reduce((s, mod) => s + (mod.priceDelta || 0), 0);
-      const unitPrice = m.price + modDelta;
-      return {
-        menuItemId: m.id,
-        name: m.name,
-        unitPrice,
-        quantity: line.quantity,
-        modifiersJson: JSON.stringify(line.modifiers),
-        note: line.note || null,
-        lineTotal: unitPrice * line.quantity,
-      };
-    });
+      throw e;
+    }
 
     const subtotal = orderItemsData.reduce((s, i) => s + i.lineTotal, 0);
 
     let customerId: string | null = null;
-    let existingStamps = 0;
     const cleanPhone = phone?.replace(/\D/g, "") ?? "";
     const birthdayDate = birthdayDateFromDayMonth(birthdayDay, birthdayMonth);
     if (cleanPhone.length >= 10) {
       const existing = await prisma.customer.findFirst({ where: { phone: cleanPhone } });
       if (existing) {
         customerId = existing.id;
-        existingStamps = existing.stamps;
         if (birthdayDate || guestName?.trim()) {
           await prisma.customer.update({
             where: { id: existing.id },
@@ -100,45 +94,43 @@ export async function POST(request: Request) {
       }
     }
 
-    // Apply either the 10-order 50% loyalty reward OR the active discount offer
-    let discountAmt = 0;
-    let appliedStampRedeem = false;
-    if (
-      redeemStamps &&
-      customerId &&
-      offer &&
-      offer.stampEnabled &&
-      existingStamps >= offer.stampTarget
-    ) {
-      const pctDiscount = (subtotal * (offer.stampRewardPercent || 50)) / 100;
-      const cap = offer.stampMaxDiscount > 0 ? offer.stampMaxDiscount : subtotal;
-      discountAmt = Number(Math.min(subtotal, pctDiscount, cap).toFixed(2));
-      appliedStampRedeem = true;
-    } else if (offer && offer.isActive && subtotal >= offer.minOrderAmount) {
-      discountAmt =
-        offer.discountType === "PERCENT"
-          ? Number(((subtotal * offer.discountValue) / 100).toFixed(2))
-          : Math.min(subtotal, offer.discountValue);
-    }
-
-    const totals = calculateBillTotals({
-      subtotal,
-      discountAmt,
-      gstEnabled: settings.gstEnabled,
-      gstPercent: settings.gstPercent,
-    });
-
-    const nextOrderNumber = (lastOrder?.orderNumber ?? 1000) + 1;
-    const nextKotNumber = (lastOrder?.kotNumber ?? 0) + 1;
-
-    // Create in AWAITING_PAYMENT so abandoned unpaid carts never clutter the owner's queue.
+    // Create atomically inside one transaction: conditional stamp debit + monotonic order/KOT numbers.
     const order = await prisma.$transaction(async (tx) => {
-      if (appliedStampRedeem && customerId && offer) {
-        await tx.customer.update({
-          where: { id: customerId },
-          data: { stamps: Math.max(0, existingStamps - offer.stampTarget) },
+      let discountAmt = 0;
+      let appliedStampRedeem = false;
+
+      if (redeemStamps && customerId && offer && offer.stampEnabled && offer.stampTarget > 0) {
+        const debited = await tx.customer.updateMany({
+          where: { id: customerId, stamps: { gte: offer.stampTarget } },
+          data: { stamps: { decrement: offer.stampTarget } },
         });
+        if (debited.count === 1) {
+          const pctDiscount = (subtotal * (offer.stampRewardPercent || 50)) / 100;
+          const cap = offer.stampMaxDiscount > 0 ? offer.stampMaxDiscount : subtotal;
+          discountAmt = Number(Math.min(subtotal, pctDiscount, cap).toFixed(2));
+          appliedStampRedeem = true;
+        }
       }
+
+      if (!appliedStampRedeem && offer && offer.isActive && subtotal >= offer.minOrderAmount) {
+        discountAmt =
+          offer.discountType === "PERCENT"
+            ? Number(((subtotal * offer.discountValue) / 100).toFixed(2))
+            : Math.min(subtotal, offer.discountValue);
+      }
+
+      const totals = calculateBillTotals({
+        subtotal,
+        discountAmt,
+        gstEnabled: settings.gstEnabled,
+        gstPercent: settings.gstPercent,
+      });
+
+      const [nextOrderNumber, nextKotNumber] = await Promise.all([
+        nextCounterValue(tx, { scope: "ORDER_NUMBER", dateKey: "GLOBAL", seedFloor: 1000 }),
+        nextCounterValue(tx, { scope: "KOT_NUMBER", dateKey: "GLOBAL", seedFloor: 0 }),
+      ]);
+
       return tx.order.create({
         data: {
           orderNumber: nextOrderNumber,
