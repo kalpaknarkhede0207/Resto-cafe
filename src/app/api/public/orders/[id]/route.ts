@@ -146,6 +146,9 @@ export async function GET(
         upiPayeeName: settings.upiPayeeName,
         gstEnabled: settings.gstEnabled,
         gstPercent: settings.gstPercent,
+        googleReviewEnabled: settings.googleReviewEnabled,
+        googleReviewUrl: settings.googleReviewUrl,
+        googleReviewMinStars: settings.googleReviewMinStars,
       },
       payment: {
         upiUri,

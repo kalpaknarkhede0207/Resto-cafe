@@ -31,8 +31,11 @@ model RestaurantSettings {
   msgQueued           String   @default("Thank you {name}! You're #{position} in our queue — we'll start crafting your order right away.")
   msgInProcess        String   @default("Good news! We're preparing your order right now — please wait just a moment, it's coming right to {table}.")
   msgDelivered        String   @default("Your order has been delivered to {table}! Enjoy every bite — we'd love your quick rating below.")
-  publicBaseUrl       String?
-  adminEmail          String   @default("admin@restaurant.local")
+  publicBaseUrl        String?
+  googleReviewEnabled  Boolean  @default(false)
+  googleReviewUrl      String?
+  googleReviewMinStars Int      @default(4)
+  adminEmail           String   @default("admin@restaurant.local")
   adminPasswordHash   String
   adminPinHash        String
   updatedAt           DateTime @updatedAt

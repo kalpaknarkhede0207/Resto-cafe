@@ -201,7 +201,7 @@ export function WaitingLounge({ tableCode }: { tableCode: string }) {
                 type="button"
                 whileTap={{ scale: 0.92 }}
                 onClick={() => flipCard(idx)}
-                className={`flex h-14 items-center justify-center rounded-2xl border-2 text-2xl transition ${
+                className={`flex h-12 sm:h-14 items-center justify-center rounded-2xl border-2 text-2xl transition ${
                   card.matched
                     ? "border-[var(--status-ok)] bg-[var(--status-ok-bg)]"
                     : card.flipped

@@ -70,6 +70,9 @@ interface TrackerData {
     upiPayeeName: string;
     gstEnabled: boolean;
     gstPercent: number;
+    googleReviewEnabled?: boolean;
+    googleReviewUrl?: string | null;
+    googleReviewMinStars?: number;
   };
   payment: {
     upiUri: string;
@@ -137,13 +140,24 @@ export function OrderTrackerClient({
   const [showOrderBurst, setShowOrderBurst] = useState(false);
   const [showPaymentBurst, setShowPaymentBurst] = useState(false);
   const [showReviewBurst, setShowReviewBurst] = useState(false);
+  const [waiterNoticeSeen, setWaiterNoticeSeen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
+    try {
+      if (localStorage.getItem("ros-waiter-notice-seen")) setWaiterNoticeSeen(true);
+    } catch {}
+  }, []);
+
+  // FIX: Wait until order finishes loading before playing Order Received burst!
+  useEffect(() => {
+    if (loading || !data) return;
     if (typeof window !== "undefined" && window.location.search.includes("fresh=1")) {
       setShowOrderBurst(true);
+      const cleanUrl = window.location.pathname;
+      window.history.replaceState({}, "", cleanUrl);
     }
-  }, []);
+  }, [loading, data]);
 
   useEffect(() => {
     soundRef.current = soundOn;
@@ -316,7 +330,7 @@ export function OrderTrackerClient({
   const locale = restaurant.locale;
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-24">
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] pb-32">
       <div className="mx-auto max-w-md">
         {/* Sticky Header */}
         <header className="sticky top-0 z-30 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md px-4 py-3">
@@ -762,29 +776,48 @@ export function OrderTrackerClient({
 
       <DrawerSheet
         open={waiterOpen}
-        onOpenChange={setWaiterOpen}
+        onOpenChange={(v) => {
+          setWaiterOpen(v);
+          if (!v && !waiterNoticeSeen) {
+            setWaiterNoticeSeen(true);
+            try {
+              localStorage.setItem("ros-waiter-notice-seen", "1");
+            } catch {}
+          }
+        }}
         side="bottom"
         title="Call Waiter"
         description={`Tap what you need at ${order.table?.code ?? tableCode}`}
       >
-        <div className="grid grid-cols-2 gap-2.5 pb-2">
-          {[
-            { reason: "WATER" as const, label: "Water Refill", icon: <Droplets className="h-5 w-5" /> },
-            { reason: "BILL" as const, label: "Bill Please", icon: <Receipt className="h-5 w-5" /> },
-            { reason: "CUTLERY" as const, label: "Cutlery / Napkins", icon: <Utensils className="h-5 w-5" /> },
-            { reason: "HELP" as const, label: "Need Help", icon: <HelpCircle className="h-5 w-5" /> },
-          ].map((btn) => (
-            <button
-              key={btn.reason}
-              type="button"
-              disabled={busy}
-              onClick={() => void sendWaiterCall(btn.reason)}
-              className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs font-extrabold transition hover:border-[var(--accent)]"
-            >
-              <span className="text-[var(--accent)]">{btn.icon}</span>
-              {btn.label}
-            </button>
-          ))}
+        <div className="space-y-3 pb-2">
+          <div
+            className={`rounded-2xl border px-3.5 py-2.5 text-xs font-semibold ${
+              !waiterNoticeSeen
+                ? "border-[var(--status-warn)]/50 bg-[var(--status-warn-bg)] text-[var(--status-warn)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+            }`}
+          >
+            <strong>Please note:</strong> The waiter should be called when needed only.
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {[
+              { reason: "WATER" as const, label: "Water Refill", icon: <Droplets className="h-5 w-5" /> },
+              { reason: "BILL" as const, label: "Bill Please", icon: <Receipt className="h-5 w-5" /> },
+              { reason: "CUTLERY" as const, label: "Cutlery / Napkins", icon: <Utensils className="h-5 w-5" /> },
+              { reason: "HELP" as const, label: "Need Help", icon: <HelpCircle className="h-5 w-5" /> },
+            ].map((btn) => (
+              <button
+                key={btn.reason}
+                type="button"
+                disabled={busy}
+                onClick={() => void sendWaiterCall(btn.reason)}
+                className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs font-extrabold transition hover:border-[var(--accent)]"
+              >
+                <span className="text-[var(--accent)]">{btn.icon}</span>
+                {btn.label}
+              </button>
+            ))}
+          </div>
         </div>
       </DrawerSheet>
       {/* Delightful Celebration Animations */}
@@ -805,6 +838,13 @@ export function OrderTrackerClient({
       <ReviewThankYouBurst
         show={showReviewBurst}
         stars={stars}
+        googleReviewUrl={
+          restaurant.googleReviewEnabled &&
+          restaurant.googleReviewUrl &&
+          stars >= (restaurant.googleReviewMinStars ?? 4)
+            ? restaurant.googleReviewUrl
+            : null
+        }
         onDone={() => setShowReviewBurst(false)}
       />
     </div>

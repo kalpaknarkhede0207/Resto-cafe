@@ -31,6 +31,9 @@ export function serializeSettings(s: {
   msgInProcess: string;
   msgDelivered: string;
   publicBaseUrl: string | null;
+  googleReviewEnabled: boolean;
+  googleReviewUrl: string | null;
+  googleReviewMinStars: number;
   adminEmail: string;
 }): SerializedSettings {
   return {
@@ -58,6 +61,9 @@ export function serializeSettings(s: {
     msgInProcess: s.msgInProcess,
     msgDelivered: s.msgDelivered,
     publicBaseUrl: s.publicBaseUrl,
+    googleReviewEnabled: s.googleReviewEnabled,
+    googleReviewUrl: s.googleReviewUrl,
+    googleReviewMinStars: s.googleReviewMinStars,
     adminEmail: s.adminEmail,
   };
 }

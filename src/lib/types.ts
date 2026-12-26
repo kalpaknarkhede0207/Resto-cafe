@@ -6,6 +6,7 @@ export interface ModifierOption {
 export interface ModifierGroup {
   name: string;
   required?: boolean;
+  multiSelect?: boolean;
   options: ModifierOption[];
 }
 
@@ -34,6 +35,9 @@ export interface SerializedSettings {
   msgInProcess: string;
   msgDelivered: string;
   publicBaseUrl: string | null;
+  googleReviewEnabled: boolean;
+  googleReviewUrl: string | null;
+  googleReviewMinStars: number;
   adminEmail: string;
 }
 

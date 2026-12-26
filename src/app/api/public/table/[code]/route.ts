@@ -59,6 +59,9 @@ export async function GET(
         locale: settings.locale,
         gstEnabled: settings.gstEnabled,
         gstPercent: settings.gstPercent,
+        googleReviewEnabled: settings.googleReviewEnabled,
+        googleReviewUrl: settings.googleReviewUrl,
+        googleReviewMinStars: settings.googleReviewMinStars,
       },
       offer: offer
         ? {

@@ -10,6 +10,7 @@ import {
   Clock,
   Droplets,
   HelpCircle,
+  Info,
   Minus,
   Moon,
   Plus,
@@ -43,6 +44,9 @@ interface GuestRestaurant {
   locale: string;
   gstEnabled: boolean;
   gstPercent: number;
+  googleReviewEnabled?: boolean;
+  googleReviewUrl?: string | null;
+  googleReviewMinStars?: number;
 }
 
 interface GuestOrderSummary {
@@ -81,10 +85,12 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [cart, setCart] = useState<CartEntry[]>([]);
   const [modItem, setModItem] = useState<MenuItemDTO | null>(null);
-  const [pickedMods, setPickedMods] = useState<Record<string, ModifierOption>>({});
+  const [pickedMods, setPickedMods] = useState<Record<string, ModifierOption[]>>({});
 
   const [cartOpen, setCartOpen] = useState(false);
   const [waiterOpen, setWaiterOpen] = useState(false);
+  const [waiterNoticeSeen, setWaiterNoticeSeen] = useState(false);
+  const [loyaltyInfoOpen, setLoyaltyInfoOpen] = useState(false);
   const [ratingOpen, setRatingOpen] = useState(false);
 
   const [guestName, setGuestName] = useState("");
@@ -103,23 +109,36 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
   const [showReviewBurst, setShowReviewBurst] = useState(false);
   const [redeemStamps, setRedeemStamps] = useState(false);
 
-  // First-time visit welcome splash + remembered phone for instant stamp card
+  // Remembered guest profile + waiter notice flag
   useEffect(() => {
     try {
-      if (!localStorage.getItem("ros-welcomed")) {
-        setShowWelcome(true);
-        localStorage.setItem("ros-welcomed", "1");
-      }
       const saved = localStorage.getItem("ros-guest-profile");
       if (saved) {
         const parsed = JSON.parse(saved) as { phone?: string; name?: string };
         if (parsed.phone) setPhone(parsed.phone);
         if (parsed.name) setGuestName(parsed.name);
       }
+      if (localStorage.getItem("ros-waiter-notice-seen")) {
+        setWaiterNoticeSeen(true);
+      }
     } catch {
       // ignore storage errors
     }
   }, []);
+
+  // FIX: Wait until menu has finished loading before showing & timing the Welcome Splash!
+  useEffect(() => {
+    if (loading || !restaurant) return;
+    try {
+      const key = `ros-welcomed-${tableCode.toUpperCase()}`;
+      if (!sessionStorage.getItem(key)) {
+        setShowWelcome(true);
+        sessionStorage.setItem(key, "1");
+      }
+    } catch {
+      setShowWelcome(true);
+    }
+  }, [loading, restaurant, tableCode]);
 
   const flash = (msg: string) => {
     setToast(msg);
@@ -196,18 +215,44 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
     flash(`Added ${item.name}`);
   };
 
+  const isGroupMultiSelect = (g: { name: string; multiSelect?: boolean }) =>
+    Boolean(g.multiSelect) || /add[- ]?on|extra|topping/i.test(g.name);
+
   const openItem = (item: MenuItemDTO) => {
     const groups = parseModifiers(item.modifiersJson);
     if (groups.length === 0) {
       addItem(item, []);
       return;
     }
-    const defaults: Record<string, ModifierOption> = {};
+    const defaults: Record<string, ModifierOption[]> = {};
     groups.forEach((g) => {
-      if (g.options[0]) defaults[g.name] = g.options[0];
+      if (isGroupMultiSelect(g)) {
+        defaults[g.name] = [];
+      } else if (g.options[0]) {
+        defaults[g.name] = [g.options[0]];
+      }
     });
     setPickedMods(defaults);
     setModItem(item);
+  };
+
+  const toggleModOption = (
+    group: { name: string; multiSelect?: boolean },
+    opt: ModifierOption
+  ) => {
+    setPickedMods((prev) => {
+      const current = prev[group.name] ?? [];
+      if (isGroupMultiSelect(group)) {
+        const exists = current.some((o) => o.label === opt.label);
+        return {
+          ...prev,
+          [group.name]: exists
+            ? current.filter((o) => o.label !== opt.label)
+            : [...current, opt],
+        };
+      }
+      return { ...prev, [group.name]: [opt] };
+    });
   };
 
   const adjustCart = (key: string, delta: number) => {
@@ -422,12 +467,22 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
               }`}
             >
               <div className="flex items-center justify-between gap-2 mb-2">
-                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold">
-                  <Award className={`h-4 w-4 ${canRedeemReward ? "text-[var(--status-ok)]" : "text-[var(--accent)]"}`} />
-                  {stampInfo
-                    ? `${stampInfo.name}'s Loyalty Card`
-                    : `${stampTarget}-Order Stamp Card`}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold">
+                    <Award className={`h-4 w-4 ${canRedeemReward ? "text-[var(--status-ok)]" : "text-[var(--accent)]"}`} />
+                    {stampInfo
+                      ? `${stampInfo.name}'s Loyalty Card`
+                      : `${stampTarget}-Order Stamp Card`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLoyaltyInfoOpen(true)}
+                    aria-label="How loyalty card works"
+                    className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-[var(--accent)]"
+                  >
+                    <Info className="h-3.5 w-3.5" />
+                  </button>
+                </div>
                 <span className="rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[var(--accent)]">
                   {stampInfo ? `${stampInfo.stamps}/${stampTarget}` : `Up to ${stampPercent}% off`}
                 </span>
@@ -642,11 +697,11 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
                         </div>
 
                         {/* Swiggy / Zomato style photo + floating ADD button */}
-                        <div className="relative shrink-0 w-[108px] pb-3.5">
+                        <div className="relative shrink-0 w-[96px] sm:w-[108px] pb-3.5">
                           <button
                             type="button"
                             onClick={() => openItem(item)}
-                            className="block h-[98px] w-[108px] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]"
+                            className="block h-[92px] sm:h-[98px] w-[96px] sm:w-[108px] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]"
                           >
                             {item.imageUrl ? (
                               <img
@@ -684,8 +739,8 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
         </div>
       </div>
 
-      {/* Floating Bottom Action Dock */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md px-4 py-3">
+      {/* Floating Bottom Action Dock (safe-area mobile polish) */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 backdrop-blur-md px-3 sm:px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-xl items-center gap-2.5">
           <button
             type="button"
@@ -722,7 +777,7 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
         </div>
       )}
 
-      {/* Modifier Bottom Sheet */}
+      {/* Modifier Bottom Sheet (single-select radio & multi-select checkboxes!) */}
       <DrawerSheet
         open={Boolean(modItem)}
         onOpenChange={(v) => !v && setModItem(null)}
@@ -730,55 +785,78 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
         title={modItem?.name ?? "Customize"}
         description={modItem?.description ?? undefined}
       >
-        {modItem && (
-          <div className="space-y-4">
-            {parseModifiers(modItem.modifiersJson).map((group) => (
-              <div key={group.name}>
-                <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-muted)] mb-2">
-                  {group.name}
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  {group.options.map((opt) => {
-                    const selected = pickedMods[group.name]?.label === opt.label;
-                    return (
-                      <button
-                        key={opt.label}
-                        type="button"
-                        onClick={() =>
-                          setPickedMods((prev) => ({ ...prev, [group.name]: opt }))
-                        }
-                        className={`flex min-h-12 items-center justify-between rounded-xl border-2 px-3 text-xs font-bold ${
-                          selected
-                            ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
-                            : "border-[var(--border-subtle)] bg-[var(--bg-elevated)]"
-                        }`}
-                      >
-                        <span>{opt.label}</span>
-                        {opt.priceDelta > 0 && (
-                          <span className="font-mono">
-                            +{formatMoney(opt.priceDelta, restaurant.currencySymbol)}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+        {modItem && (() => {
+          const allSelected = Object.values(pickedMods).flat();
+          const modTotal = modItem.price + allSelected.reduce((s, o) => s + o.priceDelta, 0);
+          return (
+            <div className="space-y-4">
+              {parseModifiers(modItem.modifiersJson).map((group) => {
+                const multi = isGroupMultiSelect(group);
+                return (
+                  <div key={group.name}>
+                    <div className="flex items-center justify-between mb-2">
+                      <p className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                        {group.name}
+                      </p>
+                      <span className="text-[10px] font-bold text-[var(--accent)]">
+                        {multi ? "Select multiple" : "Pick 1"}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {group.options.map((opt) => {
+                        const selected = (pickedMods[group.name] ?? []).some((o) => o.label === opt.label);
+                        return (
+                          <button
+                            key={opt.label}
+                            type="button"
+                            onClick={() => toggleModOption(group, opt)}
+                            className={`flex min-h-12 items-center justify-between gap-2 rounded-xl border-2 px-3 text-xs font-bold transition ${
+                              selected
+                                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]"
+                                : "border-[var(--border-subtle)] bg-[var(--bg-elevated)]"
+                            }`}
+                          >
+                            <span className="inline-flex items-center gap-2">
+                              <span
+                                className={`flex h-4 w-4 shrink-0 items-center justify-center border-2 text-[10px] font-extrabold ${
+                                  multi ? "rounded-md" : "rounded-full"
+                                } ${
+                                  selected
+                                    ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                                    : "border-[var(--border-strong)]"
+                                }`}
+                              >
+                                {selected ? "✓" : ""}
+                              </span>
+                              {opt.label}
+                            </span>
+                            {opt.priceDelta > 0 && (
+                              <span className="font-mono">
+                                +{formatMoney(opt.priceDelta, restaurant.currencySymbol)}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
 
-            <button
-              type="button"
-              onClick={() => {
-                addItem(modItem, Object.values(pickedMods));
-                setModItem(null);
-              }}
-              className="flex min-h-12 w-full items-center justify-center rounded-2xl text-sm font-extrabold text-white"
-              style={{ background: "var(--accent)" }}
-            >
-              Add to Cart
-            </button>
-          </div>
-        )}
+              <button
+                type="button"
+                onClick={() => {
+                  addItem(modItem, allSelected);
+                  setModItem(null);
+                }}
+                className="flex min-h-12 w-full items-center justify-center rounded-2xl text-sm font-extrabold text-white"
+                style={{ background: "var(--accent)" }}
+              >
+                Add to Cart • {formatMoney(modTotal, restaurant.currencySymbol, restaurant.locale)}
+              </button>
+            </div>
+          );
+        })()}
       </DrawerSheet>
 
       {/* Cart Drawer */}
@@ -831,7 +909,50 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
             ))}
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          {/* 1-Tap Extras Upsell Strip inside Cart (Water Bottles, Ice Cream, Grab-and-Go) */}
+          {(() => {
+            const extrasItems = categories
+              .filter((c) => /extra|water|ice cream|grab/i.test(c.name))
+              .flatMap((c) => c.items)
+              .slice(0, 8);
+            if (extrasItems.length === 0) return null;
+            return (
+              <div className="space-y-2">
+                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+                  Add Extras? (Water, Ice Cream &amp; More)
+                </p>
+                <div className="flex gap-2 overflow-x-auto pb-1">
+                  {extrasItems.map((ex) => (
+                    <div
+                      key={ex.id}
+                      className="flex w-32 shrink-0 flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2 gap-1.5"
+                    >
+                      {ex.imageUrl && (
+                        <img
+                          src={ex.imageUrl}
+                          alt={ex.name}
+                          className="h-16 w-full rounded-xl object-cover"
+                        />
+                      )}
+                      <p className="text-[10px] font-extrabold leading-tight line-clamp-2">
+                        {ex.name}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => addItem(ex, [])}
+                        className="inline-flex h-7 w-full items-center justify-center gap-1 rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] text-[10px] font-extrabold text-[var(--accent)]"
+                      >
+                        <Plus className="h-3 w-3" />
+                        {formatMoney(ex.price, restaurant.currencySymbol, restaurant.locale)}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })()}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <input
               placeholder="Your name (optional)"
               value={guestName}
@@ -920,32 +1041,88 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
         </div>
       </DrawerSheet>
 
-      {/* Call Waiter Bottom Sheet */}
+      {/* Call Waiter Bottom Sheet (with polite 1st-time notice!) */}
       <DrawerSheet
         open={waiterOpen}
-        onOpenChange={setWaiterOpen}
+        onOpenChange={(v) => {
+          setWaiterOpen(v);
+          if (!v && !waiterNoticeSeen) {
+            setWaiterNoticeSeen(true);
+            try {
+              localStorage.setItem("ros-waiter-notice-seen", "1");
+            } catch {}
+          }
+        }}
         side="bottom"
         title="Call Waiter"
         description={`Tap what you need at ${tableCode.toUpperCase()}`}
       >
-        <div className="grid grid-cols-2 gap-2.5 pb-2">
-          {[
-            { reason: "WATER" as const, label: "Water Refill", icon: <Droplets className="h-5 w-5" /> },
-            { reason: "BILL" as const, label: "Bill Please", icon: <Receipt className="h-5 w-5" /> },
-            { reason: "CUTLERY" as const, label: "Cutlery / Napkins", icon: <Utensils className="h-5 w-5" /> },
-            { reason: "HELP" as const, label: "Need Help", icon: <HelpCircle className="h-5 w-5" /> },
-          ].map((btn) => (
-            <button
-              key={btn.reason}
-              type="button"
-              disabled={busy}
-              onClick={() => sendWaiterCall(btn.reason)}
-              className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs font-extrabold transition hover:border-[var(--accent)] active:scale-95"
-            >
-              <span className="text-[var(--accent)]">{btn.icon}</span>
-              {btn.label}
-            </button>
-          ))}
+        <div className="space-y-3 pb-2">
+          <div
+            className={`rounded-2xl border px-3.5 py-2.5 text-xs font-semibold ${
+              !waiterNoticeSeen
+                ? "border-[var(--status-warn)]/50 bg-[var(--status-warn-bg)] text-[var(--status-warn)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+            }`}
+          >
+            <strong>Please note:</strong> The waiter should be called when needed only.
+          </div>
+
+          <div className="grid grid-cols-2 gap-2.5">
+            {[
+              { reason: "WATER" as const, label: "Water Refill", icon: <Droplets className="h-5 w-5" /> },
+              { reason: "BILL" as const, label: "Bill Please", icon: <Receipt className="h-5 w-5" /> },
+              { reason: "CUTLERY" as const, label: "Cutlery / Napkins", icon: <Utensils className="h-5 w-5" /> },
+              { reason: "HELP" as const, label: "Need Help", icon: <HelpCircle className="h-5 w-5" /> },
+            ].map((btn) => (
+              <button
+                key={btn.reason}
+                type="button"
+                disabled={busy}
+                onClick={() => sendWaiterCall(btn.reason)}
+                className="flex min-h-[76px] flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xs font-extrabold transition hover:border-[var(--accent)] active:scale-95"
+              >
+                <span className="text-[var(--accent)]">{btn.icon}</span>
+                {btn.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </DrawerSheet>
+
+      {/* Loyalty Card Info Sheet (i button) */}
+      <DrawerSheet
+        open={loyaltyInfoOpen}
+        onOpenChange={setLoyaltyInfoOpen}
+        side="bottom"
+        title="How Loyalty Stamps Work"
+        description={`Earn rewards automatically at ${restaurant.name}`}
+      >
+        <div className="space-y-3 pb-3 text-xs">
+          <div className="rounded-2xl bg-[var(--accent-soft)] p-4 text-center">
+            <p className="text-2xl font-extrabold text-[var(--accent)]">
+              {stampTarget} Orders = Up to {stampPercent}% Off!
+            </p>
+            {stampCap > 0 && (
+              <p className="mt-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                Maximum discount up to {formatMoney(stampCap, restaurant.currencySymbol, restaurant.locale)} on your reward order.
+              </p>
+            )}
+          </div>
+          <ul className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3.5 text-[var(--text-muted)] leading-snug">
+            <li>• Enter your <strong>10-digit mobile number</strong> in the cart when ordering.</li>
+            <li>• You earn <strong>+1 stamp</strong> automatically for every completed order.</li>
+            <li>• We remember your phone on this device so your progress appears right here next time!</li>
+            <li>• Once you reach <strong>{stampTarget} stamps</strong>, tick <strong>Redeem Reward</strong> in your cart to enjoy your discount instantly.</li>
+          </ul>
+          <button
+            type="button"
+            onClick={() => setLoyaltyInfoOpen(false)}
+            className="flex h-11 w-full items-center justify-center rounded-2xl text-xs font-extrabold text-white"
+            style={{ background: "var(--accent)" }}
+          >
+            Got it!
+          </button>
         </div>
       </DrawerSheet>
 
@@ -1002,6 +1179,13 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
       <ReviewThankYouBurst
         show={showReviewBurst}
         stars={stars}
+        googleReviewUrl={
+          restaurant.googleReviewEnabled &&
+          restaurant.googleReviewUrl &&
+          stars >= (restaurant.googleReviewMinStars ?? 4)
+            ? restaurant.googleReviewUrl
+            : null
+        }
         onDone={() => setShowReviewBurst(false)}
       />
     </div>

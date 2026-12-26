@@ -62,6 +62,9 @@ export function SettingsDrawer({
         msgInProcess: form.msgInProcess,
         msgDelivered: form.msgDelivered,
         publicBaseUrl: form.publicBaseUrl?.trim() || null,
+        googleReviewEnabled: form.googleReviewEnabled,
+        googleReviewUrl: form.googleReviewUrl?.trim() || null,
+        googleReviewMinStars: form.googleReviewMinStars,
         adminEmail: form.adminEmail,
       };
       if (newPin.trim().length === 4) payload.newPin = newPin.trim();
@@ -343,6 +346,41 @@ export function SettingsDrawer({
               onChange={(e) => setForm((f) => ({ ...f, msgDelivered: e.target.value }))}
               className="mt-1 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-xs"
             />
+          </div>
+        </div>
+
+        {/* Google Reviews Upgrade (Optional Smart Routing) */}
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-2.5">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+              Google Reviews Upgrade
+            </span>
+            <Switch
+              checked={form.googleReviewEnabled}
+              onCheckedChange={(v) => setForm((f) => ({ ...f, googleReviewEnabled: v }))}
+              label="Enable Google Reviews prompt"
+            />
+          </div>
+          <input
+            type="url"
+            placeholder="https://g.page/r/YOUR_PLACE_ID/review"
+            value={form.googleReviewUrl ?? ""}
+            onChange={(e) => setForm((f) => ({ ...f, googleReviewUrl: e.target.value }))}
+            className="h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 font-mono text-xs"
+          />
+          <div>
+            <label className="text-[11px] font-semibold text-[var(--text-muted)]">
+              Show Google Review prompt when guest rates
+            </label>
+            <select
+              value={form.googleReviewMinStars}
+              onChange={(e) => setForm((f) => ({ ...f, googleReviewMinStars: Number(e.target.value) || 4 }))}
+              className="mt-1 h-10 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-bold"
+            >
+              <option value={4}>4★ &amp; 5★ (Recommended — keeps 1–3★ private)</option>
+              <option value={5}>5★ only</option>
+              <option value={1}>All ratings (1–5★)</option>
+            </select>
           </div>
         </div>
 

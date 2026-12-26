@@ -147,7 +147,51 @@ async function main() {
         ],
       });
     }
-    console.log("Database already seeded — backfilled missing photos & starter staff.");
+    // Idempotent backfill for Extras category (water bottles, ice creams, cold drinks, snacks)
+    const extrasCat = await prisma.menuCategory.findFirst({
+      where: { name: { contains: "Extras" } },
+    });
+    if (!extrasCat) {
+      const catCount = await prisma.menuCategory.count();
+      const createdExtras = await prisma.menuCategory.create({
+        data: { name: "Extras (Water, Ice Cream & Grab)", sortOrder: catCount + 1 },
+      });
+      await prisma.menuItem.createMany({
+        data: [
+          { categoryId: createdExtras.id, name: "Mineral Water Bottle (1L)", description: "Chilled packaged drinking water.", price: 30, isVeg: true, prepMinutes: 1, imageUrl: "https://images.unsplash.com/photo-1548839140-29a749e1cf4d?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+          { categoryId: createdExtras.id, name: "Sparkling Water Can", description: "Crisp chilled sparkling mineral water.", price: 60, isVeg: true, prepMinutes: 1, imageUrl: "https://images.unsplash.com/photo-1523362628745-0c100150b504?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+          { categoryId: createdExtras.id, name: "Belgian Chocolate Ice Cream", description: "Rich single scoop served chilled.", price: 110, isVeg: true, prepMinutes: 2, imageUrl: "https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+          { categoryId: createdExtras.id, name: "Vanilla Bean Ice Cream Cup", description: "Creamy Madagascar vanilla scoop.", price: 90, isVeg: true, prepMinutes: 2, imageUrl: "https://images.unsplash.com/photo-1570197788417-0e82375c9371?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+          { categoryId: createdExtras.id, name: "Fresh Lime Soda", description: "Sweet, salted or mixed chilled fizzy cooler.", price: 95, isVeg: true, prepMinutes: 3, imageUrl: "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+          { categoryId: createdExtras.id, name: "Classic Salted Chips Bowl", description: "Crispy golden kettle chips to share.", price: 70, isVeg: true, prepMinutes: 1, imageUrl: "https://images.unsplash.com/photo-1566478989037-eec170784d0b?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+        ],
+      });
+    }
+    // Upgrade existing Add-ons modifier groups to multiSelect: true
+    const itemsWithMods = await prisma.menuItem.findMany({
+      where: { modifiersJson: { contains: "Add-ons" } },
+      select: { id: true, modifiersJson: true },
+    });
+    for (const mi of itemsWithMods) {
+      try {
+        const parsed = JSON.parse(mi.modifiersJson) as { name: string; multiSelect?: boolean; options: unknown[] }[];
+        let changed = false;
+        const next = parsed.map((g) => {
+          if (g.name.toLowerCase().includes("add-on") && !g.multiSelect) {
+            changed = true;
+            return { ...g, multiSelect: true };
+          }
+          return g;
+        });
+        if (changed) {
+          await prisma.menuItem.update({
+            where: { id: mi.id },
+            data: { modifiersJson: JSON.stringify(next) },
+          });
+        }
+      } catch {}
+    }
+    console.log("Database already seeded — backfilled missing photos, extras, multi-select & starter staff.");
     return;
   }
 
@@ -174,6 +218,7 @@ async function main() {
   const catSmall = await prisma.menuCategory.create({ data: { name: "Small Plates", sortOrder: 2 } });
   const catMains = await prisma.menuCategory.create({ data: { name: "Mains & Bowls", sortOrder: 3 } });
   const catDessert = await prisma.menuCategory.create({ data: { name: "Bakery & Desserts", sortOrder: 4 } });
+  const catExtras = await prisma.menuCategory.create({ data: { name: "Extras (Water, Ice Cream & Grab)", sortOrder: 5 } });
 
   const coffeeMods = JSON.stringify([
     {
@@ -204,6 +249,7 @@ async function main() {
     },
     {
       name: "Add-ons",
+      multiSelect: true,
       options: [
         { label: "Extra Cheese", priceDelta: 40 },
         { label: "Garlic Dip", priceDelta: 25 },
@@ -231,6 +277,13 @@ async function main() {
     { categoryId: catDessert.id, name: "Burnt Basque Cheesecake", description: "Caramelized top with warm berry compote.", price: 310, isVeg: true, prepMinutes: 4, imageUrl: "https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
     { categoryId: catDessert.id, name: "Pistachio Croissant", description: "Flaky laminated pastry filled with roasted pistachio cream.", price: 210, isVeg: true, prepMinutes: 3, imageUrl: "https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
     { categoryId: catDessert.id, name: "Classic Tiramisu Jar", description: "Espresso-soaked savoiardi with whipped mascarpone.", price: 290, isVeg: true, prepMinutes: 3, imageUrl: "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+
+    { categoryId: catExtras.id, name: "Mineral Water Bottle (1L)", description: "Chilled packaged drinking water.", price: 30, isVeg: true, prepMinutes: 1, imageUrl: "https://images.unsplash.com/photo-1548839140-29a749e1cf4d?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+    { categoryId: catExtras.id, name: "Sparkling Water Can", description: "Crisp chilled sparkling mineral water.", price: 60, isVeg: true, prepMinutes: 1, imageUrl: "https://images.unsplash.com/photo-1523362628745-0c100150b504?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+    { categoryId: catExtras.id, name: "Belgian Chocolate Ice Cream", description: "Rich single scoop served chilled.", price: 110, isVeg: true, prepMinutes: 2, imageUrl: "https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+    { categoryId: catExtras.id, name: "Vanilla Bean Ice Cream Cup", description: "Creamy Madagascar vanilla scoop.", price: 90, isVeg: true, prepMinutes: 2, imageUrl: "https://images.unsplash.com/photo-1570197788417-0e82375c9371?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+    { categoryId: catExtras.id, name: "Fresh Lime Soda", description: "Sweet, salted or mixed chilled fizzy cooler.", price: 95, isVeg: true, prepMinutes: 3, imageUrl: "https://images.unsplash.com/photo-1513558161293-cdaf765ed2fd?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+    { categoryId: catExtras.id, name: "Classic Salted Chips Bowl", description: "Crispy golden kettle chips to share.", price: 70, isVeg: true, prepMinutes: 1, imageUrl: "https://images.unsplash.com/photo-1566478989037-eec170784d0b?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
   ];
 
   const menuMap: Record<string, { id: string; name: string; price: number }> = {};
