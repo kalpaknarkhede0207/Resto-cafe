@@ -53,6 +53,7 @@ import { QrCardsDrawer } from "./QrCardsDrawer";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { StaffManagerDrawer } from "./StaffManagerDrawer";
 import { ThermalPrintSheet } from "./ThermalPrintSheet";
+import { OutletSwitcher } from "./OutletSwitcher";
 
 type TabId = "queue" | "tables" | "history" | "customers" | "reports";
 
@@ -365,14 +366,17 @@ export function DashboardShell({ initialSnapshot }: { initialSnapshot: Dashboard
             </div>
             <div className="min-w-0">
               <p className="text-sm font-extrabold tracking-tight truncate">{settings.name}</p>
-              <span
-                className={`inline-flex items-center gap-1 text-[10px] font-bold ${
-                  connected ? "text-[var(--status-ok)]" : "text-[var(--status-warn)]"
-                }`}
-              >
-                <Radio className="h-2.5 w-2.5" />
-                {connected ? "Live Sync" : "Syncing"}
-              </span>
+              <div className="flex items-center gap-1.5 mt-0.5">
+                <span
+                  className={`inline-flex items-center gap-1 text-[10px] font-bold ${
+                    connected ? "text-[var(--status-ok)]" : "text-[var(--status-warn)]"
+                  }`}
+                >
+                  <Radio className="h-2.5 w-2.5" />
+                  {connected ? "Live Sync" : "Syncing"}
+                </span>
+                <OutletSwitcher currentName={settings.name} />
+              </div>
             </div>
           </div>
 

@@ -38,7 +38,7 @@ export async function GET(request: Request) {
         ) {
           send(`data: ${JSON.stringify(payload)}\n\n`);
         }
-      });
+      }, session.restaurantId);
 
       const hb = setInterval(() => send(`: ping\n\n`), 20000);
       cleanup = () => {

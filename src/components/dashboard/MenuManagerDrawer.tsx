@@ -129,19 +129,38 @@ export function MenuManagerDrawer({
     onRefresh();
   };
 
+  const uploadCompressedImage = async (dataUrl: string): Promise<string> => {
+    try {
+      const res = await fetch("/api/upload/image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dataUrl }),
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.url) return String(json.url);
+      }
+    } catch {
+      // fall back to inline data URL
+    }
+    return dataUrl;
+  };
+
   const handleUploadNew = async (file: File | undefined) => {
     if (!file) return;
     const dataUrl = await compressImageToDataUrl(file);
-    setImageUrl(dataUrl);
+    const uploadedUrl = await uploadCompressedImage(dataUrl);
+    setImageUrl(uploadedUrl);
   };
 
   const handleUploadEdit = async (itemId: string, file: File | undefined) => {
     if (!file) return;
     const dataUrl = await compressImageToDataUrl(file);
+    const uploadedUrl = await uploadCompressedImage(dataUrl);
     await fetch(`/api/menu/${itemId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ imageUrl: dataUrl }),
+      body: JSON.stringify({ imageUrl: uploadedUrl }),
     });
     setEditingPhotoId(null);
     onRefresh();

@@ -6,6 +6,7 @@ import { liveBus } from "@/lib/events";
 import { nextCounterValue } from "@/lib/counters";
 import { getTodayKey } from "@/lib/queue";
 import { computeItemSplitTotals } from "@/lib/split-bill";
+import { toNum } from "@/lib/money";
 
 const splitSchema = z.object({
   mode: z.literal("ITEMS"),
@@ -78,21 +79,22 @@ export async function POST(
 
   const childItemsData = Array.from(requestedById.entries()).map(([orderItemId, qty]) => {
     const src = itemMap.get(orderItemId)!;
+    const unitPrice = toNum(src.unitPrice);
     return {
       menuItemId: src.menuItemId,
       name: src.name,
-      unitPrice: src.unitPrice,
+      unitPrice,
       quantity: qty,
       modifiersJson: src.modifiersJson,
       note: src.note,
-      lineTotal: Math.round(src.unitPrice * qty * 100) / 100,
+      lineTotal: Math.round(unitPrice * qty * 100) / 100,
     };
   });
 
   const childSubtotal = childItemsData.reduce((s, i) => s + i.lineTotal, 0);
   const { parentTotals, childTotals } = computeItemSplitTotals({
-    parentOriginalSubtotal: order.subtotal,
-    parentOriginalDiscount: order.discountAmt,
+    parentOriginalSubtotal: toNum(order.subtotal),
+    parentOriginalDiscount: toNum(order.discountAmt),
     childSubtotal,
     gstEnabled: settings.gstEnabled,
     gstPercent: settings.gstPercent,
@@ -116,7 +118,7 @@ export async function POST(
           where: { id: orderItemId },
           data: {
             quantity: remain,
-            lineTotal: Math.round(src.unitPrice * remain * 100) / 100,
+            lineTotal: Math.round(toNum(src.unitPrice) * remain * 100) / 100,
           },
         });
       }

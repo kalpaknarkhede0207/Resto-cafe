@@ -7,6 +7,7 @@ import { decrementStockForItems, InventoryError } from "@/lib/inventory";
 import { liveBus } from "@/lib/events";
 import { PricingError, resolveOrderItems } from "@/lib/order-pricing";
 import { enforceRateLimit, PUBLIC_ORDER_RULE } from "@/lib/rate-limit";
+import { toNum } from "@/lib/money";
 
 const orderItemSchema = z.object({
   menuItemId: z.string().min(1),
@@ -118,18 +119,20 @@ export async function POST(request: Request) {
           data: { stamps: { decrement: offer.stampTarget } },
         });
         if (debited.count === 1) {
-          const pctDiscount = (subtotal * (offer.stampRewardPercent || 50)) / 100;
-          const cap = offer.stampMaxDiscount > 0 ? offer.stampMaxDiscount : subtotal;
+          const pctDiscount = (subtotal * (toNum(offer.stampRewardPercent) || 50)) / 100;
+          const capVal = toNum(offer.stampMaxDiscount);
+          const cap = capVal > 0 ? capVal : subtotal;
           discountAmt = Number(Math.min(subtotal, pctDiscount, cap).toFixed(2));
           appliedStampRedeem = true;
         }
       }
 
-      if (!appliedStampRedeem && offer && offer.isActive && subtotal >= offer.minOrderAmount) {
+      if (!appliedStampRedeem && offer && offer.isActive && subtotal >= toNum(offer.minOrderAmount)) {
+        const discVal = toNum(offer.discountValue);
         discountAmt =
           offer.discountType === "PERCENT"
-            ? Number(((subtotal * offer.discountValue) / 100).toFixed(2))
-            : Math.min(subtotal, offer.discountValue);
+            ? Number(((subtotal * discVal) / 100).toFixed(2))
+            : Math.min(subtotal, discVal);
       }
 
       const totals = calculateBillTotals({

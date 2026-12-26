@@ -289,7 +289,7 @@ async function main() {
   const menuMap: Record<string, { id: string; name: string; price: number }> = {};
   for (const item of menuSeeds) {
     const created = await prisma.menuItem.create({ data: item });
-    menuMap[item.name] = { id: created.id, name: created.name, price: created.price };
+    menuMap[item.name] = { id: created.id, name: created.name, price: Number(created.price.toString()) };
   }
 
   // 5. Customers (with Udhaar & upcoming birthdays)

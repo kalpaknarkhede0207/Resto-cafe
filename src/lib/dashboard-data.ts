@@ -1,6 +1,7 @@
 import { prisma } from "./prisma";
 import { attachQueueMeta } from "./queue";
 import { averageSeconds } from "./split-bill";
+import { toNum } from "./money";
 import type {
   AccountingSummaryDTO,
   DashboardSnapshot,
@@ -120,25 +121,25 @@ export async function buildAccountingSummary(
 
   for (const o of orders) {
     if (o.paymentStatus === "PAID" || o.paymentStatus === "UDHAAR") {
-      totalRevenue += o.total;
-      cashCollected += o.cashPaid;
-      upiCollected += o.upiPaid;
-      udhaarAdded += o.udhaarAdded;
+      totalRevenue += toNum(o.total);
+      cashCollected += toNum(o.cashPaid);
+      upiCollected += toNum(o.upiPaid);
+      udhaarAdded += toNum(o.udhaarAdded);
     }
 
     const hr = new Date(o.createdAt).getHours();
     const bucket = hourBuckets.get(hr) ?? { revenue: 0, orders: 0 };
     bucket.orders += 1;
-    bucket.revenue += o.total;
+    bucket.revenue += toNum(o.total);
     hourBuckets.set(hr, bucket);
 
     for (const item of o.items) {
       const catName = (item.menuItemId && itemCatMap.get(item.menuItemId)) || "Other";
-      categoryTotals.set(catName, (categoryTotals.get(catName) ?? 0) + item.lineTotal);
+      categoryTotals.set(catName, (categoryTotals.get(catName) ?? 0) + toNum(item.lineTotal));
     }
   }
 
-  const totalExpenses = expenses.reduce((sum, e) => sum + e.amount, 0);
+  const totalExpenses = expenses.reduce((sum, e) => sum + toNum(e.amount), 0);
   const netProfit = totalRevenue - totalExpenses;
   const ratingCount = allRatings.length;
   const avgRating =
@@ -183,7 +184,7 @@ export async function buildAccountingSummary(
       id: e.id,
       category: e.category,
       description: e.description,
-      amount: e.amount,
+      amount: toNum(e.amount),
       mode: e.mode,
       incurredAt: e.incurredAt.toISOString(),
     })),
@@ -329,7 +330,7 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
     );
     const unpaidTotal = activeOrders
       .filter((o) => o.paymentStatus !== "PAID" && o.paymentStatus !== "UDHAAR")
-      .reduce((sum, o) => sum + o.total, 0);
+      .reduce((sum, o) => sum + toNum(o.total), 0);
     return {
       id: t.id,
       code: t.code,
@@ -354,13 +355,13 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
       isActive: offer.isActive,
       title: offer.title,
       discountType: offer.discountType,
-      discountValue: offer.discountValue,
-      minOrderAmount: offer.minOrderAmount,
+      discountValue: toNum(offer.discountValue),
+      minOrderAmount: toNum(offer.minOrderAmount),
       stampEnabled: offer.stampEnabled,
       stampTarget: offer.stampTarget,
-      stampMinBill: offer.stampMinBill,
-      stampRewardPercent: offer.stampRewardPercent,
-      stampMaxDiscount: offer.stampMaxDiscount,
+      stampMinBill: toNum(offer.stampMinBill),
+      stampRewardPercent: toNum(offer.stampRewardPercent),
+      stampMaxDiscount: toNum(offer.stampMaxDiscount),
       stampRewardText: offer.stampRewardText,
     },
     promoOffers: promoOffers.map((p) => ({
@@ -368,8 +369,8 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
       title: p.title,
       kind: p.kind,
       discountType: p.discountType,
-      discountValue: p.discountValue,
-      minOrderAmount: p.minOrderAmount,
+      discountValue: toNum(p.discountValue),
+      minOrderAmount: toNum(p.minOrderAmount),
       stampTarget: p.stampTarget,
       rewardText: p.rewardText,
       isActive: p.isActive,
@@ -385,7 +386,7 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
         categoryId: m.categoryId,
         name: m.name,
         description: m.description,
-        price: m.price,
+        price: toNum(m.price),
         isVeg: m.isVeg,
         isAvailable: m.isAvailable,
         prepMinutes: m.prepMinutes,
@@ -406,19 +407,24 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
         tableId: o.tableId,
         table: o.table,
         customerId: o.customerId,
-        customer: o.customer,
+        customer: o.customer
+          ? {
+              ...o.customer,
+              udhaarDue: toNum(o.customer.udhaarDue),
+            }
+          : null,
         guestName: o.guestName,
         notes: o.notes,
-        subtotal: o.subtotal,
-        discountAmt: o.discountAmt,
-        taxAmt: o.taxAmt,
-        tipAmt: o.tipAmt,
-        total: o.total,
+        subtotal: toNum(o.subtotal),
+        discountAmt: toNum(o.discountAmt),
+        taxAmt: toNum(o.taxAmt),
+        tipAmt: toNum(o.tipAmt),
+        total: toNum(o.total),
         paymentStatus: o.paymentStatus,
         paymentMode: o.paymentMode,
-        cashPaid: o.cashPaid,
-        upiPaid: o.upiPaid,
-        udhaarAdded: o.udhaarAdded,
+        cashPaid: toNum(o.cashPaid),
+        upiPaid: toNum(o.upiPaid),
+        udhaarAdded: toNum(o.udhaarAdded),
         stampsEarned: o.stampsEarned,
         stampRedeemed: o.stampRedeemed,
         queueToken: o.queueToken,
@@ -435,11 +441,11 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
           id: i.id,
           menuItemId: i.menuItemId,
           name: i.name,
-          unitPrice: i.unitPrice,
+          unitPrice: toNum(i.unitPrice),
           quantity: i.quantity,
           modifiersJson: i.modifiersJson,
           note: i.note,
-          lineTotal: i.lineTotal,
+          lineTotal: toNum(i.lineTotal),
           prepMinutes: i.menuItem?.prepMinutes ?? 6,
         })),
       }))
@@ -449,17 +455,17 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
       name: c.name,
       phone: c.phone,
       birthday: c.birthday ? c.birthday.toISOString() : null,
-      udhaarDue: c.udhaarDue,
+      udhaarDue: toNum(c.udhaarDue),
       stamps: c.stamps,
       totalVisits: c.totalVisits,
-      totalSpent: c.totalSpent,
+      totalSpent: toNum(c.totalSpent),
       notes: c.notes,
       createdAt: c.createdAt.toISOString(),
       ledger: c.ledger.map((l) => ({
         id: l.id,
         customerId: l.customerId,
         type: l.type,
-        amount: l.amount,
+        amount: toNum(l.amount),
         mode: l.mode,
         note: l.note,
         orderId: l.orderId,

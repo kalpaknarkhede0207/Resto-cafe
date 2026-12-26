@@ -8,6 +8,7 @@ import { nextCounterValue } from "@/lib/counters";
 import { decrementStockForItems, InventoryError } from "@/lib/inventory";
 import { PricingError, resolveOrderItems } from "@/lib/order-pricing";
 import { getTodayKey } from "@/lib/queue";
+import { toNum } from "@/lib/money";
 
 const createOrderSchema = z.object({
   source: z.enum(["QR", "WALK_IN", "TAKEAWAY", "ONLINE"]).default("WALK_IN"),
@@ -84,11 +85,12 @@ export async function POST(request: Request) {
 
     const subtotal = orderItemsData.reduce((s, i) => s + i.lineTotal, 0);
     let discountAmt = 0;
-    if (offer && offer.isActive && subtotal >= offer.minOrderAmount) {
+    if (offer && offer.isActive && subtotal >= toNum(offer.minOrderAmount)) {
+      const discVal = toNum(offer.discountValue);
       discountAmt =
         offer.discountType === "PERCENT"
-          ? Number(((subtotal * offer.discountValue) / 100).toFixed(2))
-          : Math.min(subtotal, offer.discountValue);
+          ? Number(((subtotal * discVal) / 100).toFixed(2))
+          : Math.min(subtotal, discVal);
     }
 
     const totals = calculateBillTotals({

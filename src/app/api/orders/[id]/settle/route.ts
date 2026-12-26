@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { liveBus } from "@/lib/events";
 import { birthdayDateFromDayMonth, calculateBillTotals } from "@/lib/format";
+import { toNum } from "@/lib/money";
 
 const settleSchema = z.object({
   paymentMode: z.enum(["CASH", "UPI", "SPLIT", "UDHAAR"]),
@@ -47,11 +48,11 @@ export async function POST(
     }
 
     const totals = calculateBillTotals({
-      subtotal: order.subtotal,
-      discountAmt: parsed.data.discountAmt ?? order.discountAmt,
+      subtotal: toNum(order.subtotal),
+      discountAmt: parsed.data.discountAmt ?? toNum(order.discountAmt),
       gstEnabled: settings.gstEnabled,
       gstPercent: settings.gstPercent,
-      tipAmt: parsed.data.tipAmt ?? order.tipAmt,
+      tipAmt: parsed.data.tipAmt ?? toNum(order.tipAmt),
     });
 
     let cashPaid = 0;
@@ -110,7 +111,7 @@ export async function POST(
       offer.stampEnabled &&
       parsed.data.awardStamp &&
       !parsed.data.redeemStamp &&
-      totals.total >= offer.stampMinBill
+      totals.total >= toNum(offer.stampMinBill)
     ) {
       stampsEarned = 1;
     }

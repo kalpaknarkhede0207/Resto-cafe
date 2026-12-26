@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getClientIp } from "./security";
+import { getRedisClient, isRedisEnabled } from "./redis";
 
 export interface RateLimitResult {
   allowed: boolean;
@@ -77,16 +78,52 @@ export class InMemoryRateLimiter implements RateLimiter {
   }
 }
 
+export class RedisRateLimiter implements RateLimiter {
+  private fallback = new InMemoryRateLimiter();
+
+  async check(key: string, rule: RateLimitRule): Promise<RateLimitResult> {
+    const redis = getRedisClient();
+    if (!redis) return this.fallback.check(key, rule);
+
+    const redisKey = `rl:${rule.id}:${key}`;
+    try {
+      const count = await redis.incr(redisKey);
+      if (count === 1) {
+        await redis.pexpire(redisKey, rule.windowMs);
+      }
+      if (count > rule.limit) {
+        const ttlMs = await redis.pttl(redisKey);
+        return {
+          allowed: false,
+          remaining: 0,
+          retryAfterSec: Math.max(1, Math.ceil((ttlMs > 0 ? ttlMs : rule.windowMs) / 1000)),
+        };
+      }
+      return {
+        allowed: true,
+        remaining: Math.max(0, rule.limit - count),
+        retryAfterSec: 0,
+      };
+    } catch {
+      return this.fallback.check(key, rule);
+    }
+  }
+}
+
 const globalForRateLimiter = globalThis as unknown as {
   rosRateLimiter?: RateLimiter;
+  rosRateLimiterMode?: "redis" | "memory";
 };
 
 /**
- * Replace this binding with a Redis/Upstash implementation when scaling horizontally.
+ * Automatically uses Redis when REDIS_URL is set, with graceful fallback to in-memory.
  */
 export function getRateLimiter(): RateLimiter {
-  if (!globalForRateLimiter.rosRateLimiter) {
-    globalForRateLimiter.rosRateLimiter = new InMemoryRateLimiter();
+  const desiredMode = isRedisEnabled() ? "redis" : "memory";
+  if (!globalForRateLimiter.rosRateLimiter || globalForRateLimiter.rosRateLimiterMode !== desiredMode) {
+    globalForRateLimiter.rosRateLimiter =
+      desiredMode === "redis" ? new RedisRateLimiter() : new InMemoryRateLimiter();
+    globalForRateLimiter.rosRateLimiterMode = desiredMode;
   }
   return globalForRateLimiter.rosRateLimiter;
 }

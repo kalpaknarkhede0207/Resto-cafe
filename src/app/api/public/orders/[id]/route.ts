@@ -8,6 +8,7 @@ import {
   normalizeOrderStatus,
 } from "@/lib/queue";
 import { buildUpiUri, generateQrDataUrl } from "@/lib/upi";
+import { toNum } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -87,7 +88,7 @@ export async function GET(
     const upiUri = buildUpiUri({
       upiId: settings.upiId,
       payeeName: settings.upiPayeeName || settings.name,
-      amount: order.total,
+      amount: toNum(order.total),
       note: `Order #${order.orderNumber} ${tableLabel}`,
     });
 
@@ -113,10 +114,10 @@ export async function GET(
         etaMin: meta.etaMin,
         etaMax: meta.etaMax,
         warmMessage,
-        subtotal: order.subtotal,
-        discountAmt: order.discountAmt,
-        taxAmt: order.taxAmt,
-        total: order.total,
+        subtotal: toNum(order.subtotal),
+        discountAmt: toNum(order.discountAmt),
+        taxAmt: toNum(order.taxAmt),
+        total: toNum(order.total),
         notes: order.notes,
         guestName: guestLabel,
         customerPhone: order.customer?.phone

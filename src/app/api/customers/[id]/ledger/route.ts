@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { liveBus } from "@/lib/events";
+import { toNum } from "@/lib/money";
 
 const ledgerSchema = z.object({
   type: z.enum(["PAYMENT", "DEBIT"]),
@@ -30,10 +31,11 @@ export async function POST(
     return NextResponse.json({ error: "Customer not found" }, { status: 404 });
   }
 
+  const currentDue = toNum(customer.udhaarDue);
   const nextDue =
     parsed.data.type === "PAYMENT"
-      ? Math.max(0, Number((customer.udhaarDue - parsed.data.amount).toFixed(2)))
-      : Number((customer.udhaarDue + parsed.data.amount).toFixed(2));
+      ? Math.max(0, Number((currentDue - parsed.data.amount).toFixed(2)))
+      : Number((currentDue + parsed.data.amount).toFixed(2));
 
   const updated = await prisma.$transaction(async (tx) => {
     await tx.udhaarLedger.create({

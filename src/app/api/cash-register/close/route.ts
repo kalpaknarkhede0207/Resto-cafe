@@ -8,6 +8,7 @@ import {
   computeDayRegisterTotals,
   computeExpectedCash,
 } from "@/lib/z-report";
+import { toNum } from "@/lib/money";
 
 const closeSchema = z.object({
   closingCashActual: z.number().min(0).max(10_000_000),
@@ -38,7 +39,7 @@ export async function POST(request: Request) {
 
   const liveTotals = await computeDayRegisterTotals(todayKey);
   const expectedCash = computeExpectedCash({
-    openingCash: existing.openingCash,
+    openingCash: toNum(existing.openingCash),
     cashSales: liveTotals.cashSales,
     cashExpenses: liveTotals.cashExpenses,
   });

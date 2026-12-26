@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { CustomerBillClient } from "@/components/guest/CustomerBillClient";
+import { toNum } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -36,19 +37,19 @@ export default async function CustomerBillPage(context: {
         paymentMode: order.paymentMode,
         utrRef: order.utrRef,
         guestName: order.guestName,
-        subtotal: order.subtotal,
-        discountAmt: order.discountAmt,
-        taxAmt: order.taxAmt,
-        tipAmt: order.tipAmt,
-        total: order.total,
+        subtotal: toNum(order.subtotal),
+        discountAmt: toNum(order.discountAmt),
+        taxAmt: toNum(order.taxAmt),
+        tipAmt: toNum(order.tipAmt),
+        total: toNum(order.total),
         createdAt: order.createdAt.toISOString(),
         table: order.table,
         items: order.items.map((i) => ({
           id: i.id,
           name: i.name,
           quantity: i.quantity,
-          unitPrice: i.unitPrice,
-          lineTotal: i.lineTotal,
+          unitPrice: toNum(i.unitPrice),
+          lineTotal: toNum(i.lineTotal),
         })),
       }}
       restaurant={{

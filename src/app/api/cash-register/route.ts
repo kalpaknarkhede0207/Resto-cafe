@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { getTodayKey } from "@/lib/queue";
 import { computeDayRegisterTotals, computeExpectedCash } from "@/lib/z-report";
+import { toNum } from "@/lib/money";
 
 export const dynamic = "force-dynamic";
 
@@ -35,8 +36,9 @@ export async function GET() {
       : {
           ...todaySession,
           ...liveTotals,
+          openingCash: toNum(todaySession.openingCash),
           expectedCash: computeExpectedCash({
-            openingCash: todaySession.openingCash,
+            openingCash: toNum(todaySession.openingCash),
             cashSales: liveTotals.cashSales,
             cashExpenses: liveTotals.cashExpenses,
           }),

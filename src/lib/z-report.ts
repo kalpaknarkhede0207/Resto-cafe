@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { getTodayKey } from "./queue";
+import { toNum } from "./money";
 
 function round2(n: number): number {
   return Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
@@ -77,15 +78,15 @@ export async function computeDayRegisterTotals(dateKey?: string): Promise<DayReg
   let totalDiscount = 0;
 
   for (const o of orders) {
-    cashSales += o.cashPaid;
-    upiSales += o.upiPaid;
-    udhaarAdded += o.udhaarAdded;
-    totalRevenue += o.total;
-    totalTax += o.taxAmt;
-    totalDiscount += o.discountAmt;
+    cashSales += toNum(o.cashPaid);
+    upiSales += toNum(o.upiPaid);
+    udhaarAdded += toNum(o.udhaarAdded);
+    totalRevenue += toNum(o.total);
+    totalTax += toNum(o.taxAmt);
+    totalDiscount += toNum(o.discountAmt);
   }
 
-  const cashExpenses = expenses.reduce((s, e) => s + e.amount, 0);
+  const cashExpenses = expenses.reduce((s, e) => s + toNum(e.amount), 0);
 
   return {
     dateKey: key,

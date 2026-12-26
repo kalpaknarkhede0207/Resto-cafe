@@ -9,6 +9,7 @@ datasource db {
 
 model RestaurantSettings {
   id                  String   @id @default("default")
+  slug                String   @unique @default("default")
   name                String   @default("Saffron & Steam Café")
   tagline             String   @default("Freshly Brewed • Warmly Served")
   monogram            String   @default("S&S")
@@ -47,13 +48,13 @@ model OfferConfig {
   isActive           Boolean  @default(true)
   title              String   @default("10% Off Table QR Orders")
   discountType       String   @default("PERCENT")
-  discountValue      Float    @default(10)
-  minOrderAmount     Float    @default(299)
+  discountValue      Decimal  @default(10) @db.Decimal(10, 2)
+  minOrderAmount     Decimal  @default(299) @db.Decimal(10, 2)
   stampEnabled       Boolean  @default(true)
   stampTarget        Int      @default(10)
-  stampMinBill       Float    @default(0)
-  stampRewardPercent Float    @default(50)
-  stampMaxDiscount   Float    @default(500)
+  stampMinBill       Decimal  @default(0) @db.Decimal(10, 2)
+  stampRewardPercent Decimal  @default(50) @db.Decimal(5, 2)
+  stampMaxDiscount   Decimal  @default(500) @db.Decimal(10, 2)
   stampRewardText    String   @default("Up to 50% Off Your Order!")
   updatedAt          DateTime @updatedAt
 }
@@ -64,8 +65,8 @@ model PromoOffer {
   title          String
   kind           String   @default("DISCOUNT")
   discountType   String   @default("PERCENT")
-  discountValue  Float    @default(10)
-  minOrderAmount Float    @default(0)
+  discountValue  Decimal  @default(10) @db.Decimal(10, 2)
+  minOrderAmount Decimal  @default(0) @db.Decimal(10, 2)
   stampTarget    Int?
   rewardText     String?
   isActive       Boolean  @default(true)
@@ -104,9 +105,9 @@ model MenuItem {
   categoryId    String
   category      MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   name          String
-  description   String?
-  price         Float
-  isVeg         Boolean      @default(true)
+  description       String?
+  price             Decimal        @db.Decimal(10, 2)
+  isVeg             Boolean        @default(true)
   isAvailable   Boolean      @default(true)
   prepMinutes   Int          @default(10)
   imageUrl          String?
@@ -124,10 +125,10 @@ model Customer {
   name         String
   phone        String
   birthday     DateTime?
-  udhaarDue    Float          @default(0)
+  udhaarDue    Decimal        @default(0) @db.Decimal(10, 2)
   stamps       Int            @default(0)
   totalVisits  Int            @default(0)
-  totalSpent   Float          @default(0)
+  totalSpent   Decimal        @default(0) @db.Decimal(10, 2)
   notes        String?
   createdAt    DateTime       @default(now())
   orders       Order[]
@@ -142,7 +143,7 @@ model UdhaarLedger {
   customerId String
   customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
   type       String
-  amount     Float
+  amount     Decimal  @db.Decimal(10, 2)
   mode       String?
   note       String?
   orderId    String?
@@ -162,16 +163,16 @@ model Order {
   customer      Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
   guestName     String?
   notes         String?
-  subtotal      Float       @default(0)
-  discountAmt   Float       @default(0)
-  taxAmt        Float       @default(0)
-  tipAmt        Float       @default(0)
-  total         Float       @default(0)
+  subtotal      Decimal     @default(0) @db.Decimal(10, 2)
+  discountAmt   Decimal     @default(0) @db.Decimal(10, 2)
+  taxAmt        Decimal     @default(0) @db.Decimal(10, 2)
+  tipAmt        Decimal     @default(0) @db.Decimal(10, 2)
+  total         Decimal     @default(0) @db.Decimal(10, 2)
   paymentStatus String      @default("UNPAID")
   paymentMode   String?
-  cashPaid      Float       @default(0)
-  upiPaid       Float       @default(0)
-  udhaarAdded   Float       @default(0)
+  cashPaid      Decimal     @default(0) @db.Decimal(10, 2)
+  upiPaid       Decimal     @default(0) @db.Decimal(10, 2)
+  udhaarAdded   Decimal     @default(0) @db.Decimal(10, 2)
   stampsEarned      Int       @default(0)
   stampRedeemed     Boolean   @default(false)
   queueToken        Int?
@@ -201,11 +202,11 @@ model OrderItem {
   menuItemId    String?
   menuItem      MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
   name          String
-  unitPrice     Float
+  unitPrice     Decimal   @db.Decimal(10, 2)
   quantity      Int
   modifiersJson String    @default("[]")
   note          String?
-  lineTotal     Float
+  lineTotal     Decimal   @db.Decimal(10, 2)
 }
 
 model WaiterCall {
@@ -258,7 +259,7 @@ model Expense {
   restaurantId String   @default("default")
   category     String
   description  String
-  amount       Float
+  amount       Decimal  @db.Decimal(10, 2)
   mode         String   @default("CASH")
   incurredAt   DateTime @default(now())
 
@@ -281,18 +282,18 @@ model CashRegisterSession {
   restaurantId      String    @default("default")
   dateKey           String
   status            String    @default("OPEN")
-  openingCash       Float     @default(0)
-  closingCashActual Float?
-  expectedCash      Float     @default(0)
-  variance          Float?
-  cashSales         Float     @default(0)
-  upiSales          Float     @default(0)
-  udhaarAdded       Float     @default(0)
-  cashExpenses      Float     @default(0)
+  openingCash       Decimal   @default(0) @db.Decimal(10, 2)
+  closingCashActual Decimal?  @db.Decimal(10, 2)
+  expectedCash      Decimal   @default(0) @db.Decimal(10, 2)
+  variance          Decimal?  @db.Decimal(10, 2)
+  cashSales         Decimal   @default(0) @db.Decimal(10, 2)
+  upiSales          Decimal   @default(0) @db.Decimal(10, 2)
+  udhaarAdded       Decimal   @default(0) @db.Decimal(10, 2)
+  cashExpenses      Decimal   @default(0) @db.Decimal(10, 2)
   totalOrders       Int       @default(0)
-  totalRevenue      Float     @default(0)
-  totalTax          Float     @default(0)
-  totalDiscount     Float     @default(0)
+  totalRevenue      Decimal   @default(0) @db.Decimal(10, 2)
+  totalTax          Decimal   @default(0) @db.Decimal(10, 2)
+  totalDiscount     Decimal   @default(0) @db.Decimal(10, 2)
   note              String?
   openedAt          DateTime  @default(now())
   closedAt          DateTime?

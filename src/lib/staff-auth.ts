@@ -22,6 +22,7 @@ export interface StaffSessionPayload {
   name: string;
   role: string;
   assignedTables: string;
+  restaurantId: string;
   exp: number;
 }
 
@@ -34,9 +35,11 @@ export function createStaffToken(member: {
   name: string;
   role: string;
   assignedTables: string;
+  restaurantId?: string;
 }): string {
   const payload: StaffSessionPayload = {
     ...member,
+    restaurantId: member.restaurantId || "default",
     exp: Math.floor(Date.now() / 1000) + STAFF_TTL_SECONDS,
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
@@ -53,7 +56,10 @@ export function verifyStaffToken(token: string | undefined | null): StaffSession
   try {
     const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as StaffSessionPayload;
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
-    return payload;
+    return {
+      ...payload,
+      restaurantId: payload.restaurantId || "default",
+    };
   } catch {
     return null;
   }
@@ -66,7 +72,7 @@ export async function getStaffSession(): Promise<StaffSessionPayload | null> {
 
 export function setStaffSessionCookie(
   response: NextResponse,
-  member: { id: string; name: string; role: string; assignedTables: string }
+  member: { id: string; name: string; role: string; assignedTables: string; restaurantId?: string }
 ) {
   response.cookies.set({
     name: STAFF_COOKIE_NAME,

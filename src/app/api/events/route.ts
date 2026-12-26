@@ -28,7 +28,7 @@ export async function GET(request: Request) {
 
       const unsubscribe = liveBus.subscribe((payload: LiveEventPayload) => {
         send(`data: ${JSON.stringify(payload)}\n\n`);
-      });
+      }, session.restaurantId);
 
       const heartbeat = setInterval(() => {
         send(`: ping ${Date.now()}\n\n`);

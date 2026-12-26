@@ -60,13 +60,15 @@ async function hmacSignHex(message: string): Promise<string> {
 export interface SessionPayload {
   email: string;
   role: "ADMIN";
+  restaurantId: string;
   exp: number;
 }
 
-export async function createSessionToken(email: string): Promise<string> {
+export async function createSessionToken(email: string, restaurantId = "default"): Promise<string> {
   const payload: SessionPayload = {
     email,
     role: "ADMIN",
+    restaurantId: restaurantId || "default",
     exp: Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
   };
   const encoded = base64UrlEncode(JSON.stringify(payload));
@@ -94,7 +96,10 @@ export async function verifySessionToken(token: string | undefined | null): Prom
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) {
       return null;
     }
-    return payload;
+    return {
+      ...payload,
+      restaurantId: payload.restaurantId || "default",
+    };
   } catch {
     return null;
   }

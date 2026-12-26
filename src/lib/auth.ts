@@ -55,8 +55,12 @@ export async function requireAdmin(request?: Request): Promise<
   return { session };
 }
 
-export async function setAdminSessionCookie(response: NextResponse, email: string) {
-  const token = await createSessionToken(email);
+export async function setAdminSessionCookie(
+  response: NextResponse,
+  email: string,
+  restaurantId = "default"
+) {
+  const token = await createSessionToken(email, restaurantId);
   response.cookies.set({
     name: SESSION_COOKIE_NAME,
     value: token,

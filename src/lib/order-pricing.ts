@@ -1,4 +1,5 @@
 import { parseModifiers } from "./format";
+import { toNum } from "./money";
 import type { ModifierOption } from "./types";
 
 export class PricingError extends Error {
@@ -11,7 +12,7 @@ export class PricingError extends Error {
 export interface MenuItemPricingRow {
   id: string;
   name: string;
-  price: number;
+  price: number | { toString(): string };
   isAvailable: boolean;
   modifiersJson: string;
 }
@@ -107,7 +108,7 @@ export function resolveOrderItems(
       resolvedMods.push(match.option);
     }
 
-    const basePrice = Number.isFinite(item.price) ? Math.max(0, item.price) : 0;
+    const basePrice = Math.max(0, toNum(item.price));
     const modDelta = resolvedMods.reduce((sum, mod) => sum + mod.priceDelta, 0);
     const unitPrice = Math.round((basePrice + modDelta) * 100) / 100;
     const lineTotal = Math.round(unitPrice * line.quantity * 100) / 100;
