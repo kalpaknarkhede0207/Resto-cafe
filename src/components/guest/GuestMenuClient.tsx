@@ -610,41 +610,70 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
                         key={item.id}
                         className="flex items-start justify-between gap-3 rounded-2xl card-surface p-3.5"
                       >
-                        <div className="min-w-0 flex-1">
+                        <div className="min-w-0 flex-1 pr-1">
                           <div className="flex items-center gap-1.5">
                             <span
-                              className={`h-3 w-3 shrink-0 rounded-sm border ${
-                                item.isVeg
-                                  ? "border-green-600 bg-green-600"
-                                  : "border-red-600 bg-red-600"
+                              className={`flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-sm border ${
+                                item.isVeg ? "border-green-600" : "border-red-600"
                               }`}
-                            />
-                            <h3 className="text-sm font-extrabold">{item.name}</h3>
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full ${
+                                  item.isVeg ? "bg-green-600" : "bg-red-600"
+                                }`}
+                              />
+                            </span>
+                            <h3 className="text-sm font-extrabold leading-snug">{item.name}</h3>
                           </div>
-                          {item.description && (
-                            <p className="mt-1 text-xs text-[var(--text-muted)] leading-snug">
-                              {item.description}
-                            </p>
-                          )}
-                          <div className="mt-2 flex items-center gap-3">
+                          <div className="mt-1 flex items-center gap-2.5">
                             <span className="font-mono text-sm font-extrabold tabular-nums">
                               {formatMoney(item.price, restaurant.currencySymbol, restaurant.locale)}
                             </span>
-                            <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[var(--text-muted)]">
-                              <Clock className="h-3 w-3" />
+                            <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--bg-elevated)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-muted)]">
+                              <Clock className="h-2.5 w-2.5" />
                               {item.prepMinutes}m
                             </span>
                           </div>
+                          {item.description && (
+                            <p className="mt-1.5 text-xs text-[var(--text-muted)] leading-snug line-clamp-2">
+                              {item.description}
+                            </p>
+                          )}
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => openItem(item)}
-                          className="inline-flex min-h-11 min-w-[78px] shrink-0 items-center justify-center gap-1 rounded-xl border-2 border-[var(--accent)] bg-[var(--accent-soft)] px-3 text-xs font-extrabold text-[var(--accent)] transition active:scale-95"
-                        >
-                          <Plus className="h-3.5 w-3.5" />
-                          {qty > 0 ? `Add (${qty})` : "Add"}
-                        </button>
+                        {/* Swiggy / Zomato style photo + floating ADD button */}
+                        <div className="relative shrink-0 w-[108px] pb-3.5">
+                          <button
+                            type="button"
+                            onClick={() => openItem(item)}
+                            className="block h-[98px] w-[108px] overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]"
+                          >
+                            {item.imageUrl ? (
+                              <img
+                                src={item.imageUrl}
+                                alt={item.name}
+                                loading="lazy"
+                                className="h-full w-full object-cover transition-transform duration-300 hover:scale-105"
+                              />
+                            ) : (
+                              <div className="flex h-full w-full flex-col items-center justify-center bg-[var(--accent-soft)] text-[var(--accent)]">
+                                <Utensils className="h-6 w-6 opacity-70" />
+                              </div>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openItem(item)}
+                            className={`absolute bottom-0 left-1/2 -translate-x-1/2 inline-flex h-9 min-w-[84px] items-center justify-center gap-1 rounded-xl border-2 px-3 text-xs font-extrabold shadow-md transition active:scale-95 ${
+                              qty > 0
+                                ? "border-[var(--accent)] bg-[var(--accent)] text-white"
+                                : "border-[var(--accent)]/60 bg-[var(--bg-surface)] text-[var(--accent)]"
+                            }`}
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            {qty > 0 ? `${qty}` : "ADD"}
+                          </button>
+                        </div>
                       </div>
                     );
                   })}

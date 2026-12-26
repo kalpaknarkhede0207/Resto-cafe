@@ -196,15 +196,29 @@ model OrderItem {
 }
 
 model WaiterCall {
-  id           String     @id @default(cuid())
-  restaurantId String     @default("default")
-  tableId      String
-  table        FloorTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
-  reason       String
-  note         String?
-  status       String     @default("OPEN")
-  createdAt    DateTime   @default(now())
-  resolvedAt   DateTime?
+  id            String     @id @default(cuid())
+  restaurantId  String     @default("default")
+  tableId       String
+  table         FloorTable @relation(fields: [tableId], references: [id], onDelete: Cascade)
+  reason        String
+  note          String?
+  status        String     @default("OPEN")
+  claimedById   String?
+  claimedByName String?
+  createdAt     DateTime   @default(now())
+  resolvedAt    DateTime?
+}
+
+model StaffMember {
+  id             String   @id @default(cuid())
+  restaurantId   String   @default("default")
+  name           String
+  phone          String?
+  role           String   @default("WAITER")
+  pinHash        String
+  assignedTables String   @default("ALL")
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
 }
 
 model Rating {

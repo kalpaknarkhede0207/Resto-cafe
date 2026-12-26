@@ -184,7 +184,7 @@ export async function buildAccountingSummary(
 }
 
 export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
-  const [settingsRow, offerRow, promoOffers, tables, categories, orders, customers, waiterCalls, ratings, accounting] =
+  const [settingsRow, offerRow, promoOffers, tables, categories, orders, customers, waiterCalls, staffRows, ratings, accounting] =
     await Promise.all([
       prisma.restaurantSettings.findUnique({ where: { id: "default" } }),
       prisma.offerConfig.findUnique({ where: { id: "default" } }),
@@ -214,6 +214,18 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
         where: { status: { in: ["OPEN", "ACKNOWLEDGED"] } },
         orderBy: { createdAt: "desc" },
         include: { table: { select: { id: true, code: true, label: true } } },
+      }),
+      prisma.staffMember.findMany({
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          role: true,
+          assignedTables: true,
+          isActive: true,
+          createdAt: true,
+        },
       }),
       prisma.rating.findMany({
         orderBy: { createdAt: "desc" },
@@ -395,8 +407,19 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
       reason: w.reason,
       note: w.note,
       status: w.status,
+      claimedById: w.claimedById,
+      claimedByName: w.claimedByName,
       createdAt: w.createdAt.toISOString(),
       resolvedAt: w.resolvedAt ? w.resolvedAt.toISOString() : null,
+    })),
+    staff: staffRows.map((s) => ({
+      id: s.id,
+      name: s.name,
+      phone: s.phone,
+      role: s.role,
+      assignedTables: s.assignedTables,
+      isActive: s.isActive,
+      createdAt: s.createdAt.toISOString(),
     })),
     ratings: ratings.map((r) => ({
       id: r.id,

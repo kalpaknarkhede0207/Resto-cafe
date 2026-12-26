@@ -99,7 +99,55 @@ async function main() {
   // Skip re-seeding relational demo records if tables already exist
   const existingTables = await prisma.floorTable.count();
   if (existingTables > 0) {
-    console.log("Database already seeded — keeping existing records.");
+    // Idempotent backfill for existing Render databases: attach curated dish photos if missing
+    const photoBackfill: Record<string, string> = {
+      "House Cold Brew": "https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?auto=format&fit=crop&w=480&q=80",
+      "Saffron Cardamom Latte": "https://images.unsplash.com/photo-1534778101976-62847782c213?auto=format&fit=crop&w=480&q=80",
+      "Masala Chai Pot": "https://images.unsplash.com/photo-1561336313-0bd5e0b27ec8?auto=format&fit=crop&w=480&q=80",
+      "Matcha Yuzu Tonic": "https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=480&q=80",
+      "Crispy Paneer Bao": "https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=480&q=80",
+      "Truffle Herb Fries": "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=480&q=80",
+      "Smoked Chicken Skewers": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=480&q=80",
+      "Burrata & Tomato Bruschetta": "https://images.unsplash.com/photo-1572695157366-5e585ab2b69f?auto=format&fit=crop&w=480&q=80",
+      "Wood-Fired Margherita": "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=480&q=80",
+      "Butter Chicken Flatbread": "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=480&q=80",
+      "Wild Mushroom Risotto": "https://images.unsplash.com/photo-1476124369491-e7addf5db371?auto=format&fit=crop&w=480&q=80",
+      "Chargrilled Pesto Bowl": "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=480&q=80",
+      "Sea-Salt Chocolate Tart": "https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=480&q=80",
+      "Burnt Basque Cheesecake": "https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=480&q=80",
+      "Pistachio Croissant": "https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=480&q=80",
+      "Classic Tiramisu Jar": "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?auto=format&fit=crop&w=480&q=80",
+    };
+    for (const [name, imageUrl] of Object.entries(photoBackfill)) {
+      await prisma.menuItem.updateMany({
+        where: { name, imageUrl: null },
+        data: { imageUrl },
+      });
+    }
+    const existingStaff = await prisma.staffMember.count();
+    if (existingStaff === 0) {
+      await prisma.staffMember.createMany({
+        data: [
+          {
+            name: "Rohan",
+            phone: "9810001122",
+            role: "WAITER",
+            pinHash: hashSecret("2222"),
+            assignedTables: "T-01,T-02,T-05",
+            isActive: true,
+          },
+          {
+            name: "Meera",
+            phone: "9810003344",
+            role: "WAITER",
+            pinHash: hashSecret("3333"),
+            assignedTables: "ALL",
+            isActive: true,
+          },
+        ],
+      });
+    }
+    console.log("Database already seeded — backfilled missing photos & starter staff.");
     return;
   }
 
@@ -164,25 +212,25 @@ async function main() {
   ]);
 
   const menuSeeds = [
-    { categoryId: catCoffee.id, name: "House Cold Brew", description: "18-hour steeped Chikmagalur Arabica over crystal ice.", price: 210, isVeg: true, prepMinutes: 5, modifiersJson: coffeeMods },
-    { categoryId: catCoffee.id, name: "Saffron Cardamom Latte", description: "Velvety double-shot espresso infused with Kashmir saffron.", price: 240, isVeg: true, prepMinutes: 6, modifiersJson: coffeeMods },
-    { categoryId: catCoffee.id, name: "Masala Chai Pot", description: "Assam loose-leaf brewed with crushed ginger & green cardamom.", price: 150, isVeg: true, prepMinutes: 7, modifiersJson: "[]" },
-    { categoryId: catCoffee.id, name: "Matcha Yuzu Tonic", description: "Ceremonial matcha layered over sparkling citrus tonic.", price: 260, isVeg: true, prepMinutes: 5, modifiersJson: "[]" },
+    { categoryId: catCoffee.id, name: "House Cold Brew", description: "18-hour steeped Chikmagalur Arabica over crystal ice.", price: 210, isVeg: true, prepMinutes: 5, imageUrl: "https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?auto=format&fit=crop&w=480&q=80", modifiersJson: coffeeMods },
+    { categoryId: catCoffee.id, name: "Saffron Cardamom Latte", description: "Velvety double-shot espresso infused with Kashmir saffron.", price: 240, isVeg: true, prepMinutes: 6, imageUrl: "https://images.unsplash.com/photo-1534778101976-62847782c213?auto=format&fit=crop&w=480&q=80", modifiersJson: coffeeMods },
+    { categoryId: catCoffee.id, name: "Masala Chai Pot", description: "Assam loose-leaf brewed with crushed ginger & green cardamom.", price: 150, isVeg: true, prepMinutes: 7, imageUrl: "https://images.unsplash.com/photo-1561336313-0bd5e0b27ec8?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+    { categoryId: catCoffee.id, name: "Matcha Yuzu Tonic", description: "Ceremonial matcha layered over sparkling citrus tonic.", price: 260, isVeg: true, prepMinutes: 5, imageUrl: "https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
 
-    { categoryId: catSmall.id, name: "Crispy Paneer Bao", description: "Soft steamed buns, chili-glazed paneer, pickled slaw.", price: 290, isVeg: true, prepMinutes: 12, modifiersJson: spiceMods },
-    { categoryId: catSmall.id, name: "Truffle Herb Fries", description: "Hand-cut potatoes tossed with parmesan & rosemary.", price: 220, isVeg: true, prepMinutes: 10, modifiersJson: spiceMods },
-    { categoryId: catSmall.id, name: "Smoked Chicken Skewers", description: "Charred thighs, roasted garlic yogurt, sumac.", price: 340, isVeg: false, prepMinutes: 14, modifiersJson: spiceMods },
-    { categoryId: catSmall.id, name: "Burrata & Tomato Bruschetta", description: "Sourdough toast, heirloom cherry tomatoes, basil oil.", price: 360, isVeg: true, prepMinutes: 8, modifiersJson: "[]" },
+    { categoryId: catSmall.id, name: "Crispy Paneer Bao", description: "Soft steamed buns, chili-glazed paneer, pickled slaw.", price: 290, isVeg: true, prepMinutes: 12, imageUrl: "https://images.unsplash.com/photo-1563245372-f21724e3856d?auto=format&fit=crop&w=480&q=80", modifiersJson: spiceMods },
+    { categoryId: catSmall.id, name: "Truffle Herb Fries", description: "Hand-cut potatoes tossed with parmesan & rosemary.", price: 220, isVeg: true, prepMinutes: 10, imageUrl: "https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&w=480&q=80", modifiersJson: spiceMods },
+    { categoryId: catSmall.id, name: "Smoked Chicken Skewers", description: "Charred thighs, roasted garlic yogurt, sumac.", price: 340, isVeg: false, prepMinutes: 14, imageUrl: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=480&q=80", modifiersJson: spiceMods },
+    { categoryId: catSmall.id, name: "Burrata & Tomato Bruschetta", description: "Sourdough toast, heirloom cherry tomatoes, basil oil.", price: 360, isVeg: true, prepMinutes: 8, imageUrl: "https://images.unsplash.com/photo-1572695157366-5e585ab2b69f?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
 
-    { categoryId: catMains.id, name: "Wood-Fired Margherita", description: "San Marzano sauce, fresh mozzarella, charred basil crust.", price: 420, isVeg: true, prepMinutes: 16, modifiersJson: spiceMods },
-    { categoryId: catMains.id, name: "Butter Chicken Flatbread", description: "Slow-simmered makhani, fenugreek cream, pickled onions.", price: 480, isVeg: false, prepMinutes: 17, modifiersJson: spiceMods },
-    { categoryId: catMains.id, name: "Wild Mushroom Risotto", description: "Arborio rice, porcini butter, aged parmesan crisp.", price: 460, isVeg: true, prepMinutes: 18, modifiersJson: "[]" },
-    { categoryId: catMains.id, name: "Chargrilled Pesto Bowl", description: "Herb quinoa, zucchini, blistered peppers, toasted pine nuts.", price: 390, isVeg: true, prepMinutes: 13, modifiersJson: "[]" },
+    { categoryId: catMains.id, name: "Wood-Fired Margherita", description: "San Marzano sauce, fresh mozzarella, charred basil crust.", price: 420, isVeg: true, prepMinutes: 16, imageUrl: "https://images.unsplash.com/photo-1574071318508-1cdbab80d002?auto=format&fit=crop&w=480&q=80", modifiersJson: spiceMods },
+    { categoryId: catMains.id, name: "Butter Chicken Flatbread", description: "Slow-simmered makhani, fenugreek cream, pickled onions.", price: 480, isVeg: false, prepMinutes: 17, imageUrl: "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?auto=format&fit=crop&w=480&q=80", modifiersJson: spiceMods },
+    { categoryId: catMains.id, name: "Wild Mushroom Risotto", description: "Arborio rice, porcini butter, aged parmesan crisp.", price: 460, isVeg: true, prepMinutes: 18, imageUrl: "https://images.unsplash.com/photo-1476124369491-e7addf5db371?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+    { categoryId: catMains.id, name: "Chargrilled Pesto Bowl", description: "Herb quinoa, zucchini, blistered peppers, toasted pine nuts.", price: 390, isVeg: true, prepMinutes: 13, imageUrl: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
 
-    { categoryId: catDessert.id, name: "Sea-Salt Chocolate Tart", description: "70% dark ganache in almond shortcrust.", price: 260, isVeg: true, prepMinutes: 4, modifiersJson: "[]" },
-    { categoryId: catDessert.id, name: "Burnt Basque Cheesecake", description: "Caramelized top with warm berry compote.", price: 310, isVeg: true, prepMinutes: 4, modifiersJson: "[]" },
-    { categoryId: catDessert.id, name: "Pistachio Croissant", description: "Flaky laminated pastry filled with roasted pistachio cream.", price: 210, isVeg: true, prepMinutes: 3, modifiersJson: "[]" },
-    { categoryId: catDessert.id, name: "Classic Tiramisu Jar", description: "Espresso-soaked savoiardi with whipped mascarpone.", price: 290, isVeg: true, prepMinutes: 3, modifiersJson: "[]" },
+    { categoryId: catDessert.id, name: "Sea-Salt Chocolate Tart", description: "70% dark ganache in almond shortcrust.", price: 260, isVeg: true, prepMinutes: 4, imageUrl: "https://images.unsplash.com/photo-1578985545062-69928b1d9587?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+    { categoryId: catDessert.id, name: "Burnt Basque Cheesecake", description: "Caramelized top with warm berry compote.", price: 310, isVeg: true, prepMinutes: 4, imageUrl: "https://images.unsplash.com/photo-1533134242443-d4fd215305ad?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+    { categoryId: catDessert.id, name: "Pistachio Croissant", description: "Flaky laminated pastry filled with roasted pistachio cream.", price: 210, isVeg: true, prepMinutes: 3, imageUrl: "https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
+    { categoryId: catDessert.id, name: "Classic Tiramisu Jar", description: "Espresso-soaked savoiardi with whipped mascarpone.", price: 290, isVeg: true, prepMinutes: 3, imageUrl: "https://images.unsplash.com/photo-1571877227200-a0d98ea607e9?auto=format&fit=crop&w=480&q=80", modifiersJson: "[]" },
   ];
 
   const menuMap: Record<string, { id: string; name: string; price: number }> = {};
@@ -530,7 +578,32 @@ async function main() {
     ],
   });
 
-  console.log("Seed complete! Demo login: admin@restaurant.local / Admin@123 (PIN: 1234)");
+  // 9. Demo Staff Members (for /staff Waiter Call dashboard)
+  const existingStaff = await prisma.staffMember.count();
+  if (existingStaff === 0) {
+    await prisma.staffMember.createMany({
+      data: [
+        {
+          name: "Rohan",
+          phone: "9810001122",
+          role: "WAITER",
+          pinHash: hashSecret("2222"),
+          assignedTables: "T-01,T-02,T-05",
+          isActive: true,
+        },
+        {
+          name: "Meera",
+          phone: "9810003344",
+          role: "WAITER",
+          pinHash: hashSecret("3333"),
+          assignedTables: "ALL",
+          isActive: true,
+        },
+      ],
+    });
+  }
+
+  console.log("Seed complete! Admin PIN: 1234 | Staff PINs: 2222 (Rohan), 3333 (Meera)");
 }
 
 main()

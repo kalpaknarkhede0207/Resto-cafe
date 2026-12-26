@@ -227,18 +227,28 @@ export function QuickOrderDrawer({
                       : "border-[var(--border-subtle)] bg-[var(--bg-elevated)]"
                   }`}
                 >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={`h-2.5 w-2.5 rounded-sm border shrink-0 ${
-                          item.isVeg ? "border-green-600 bg-green-600" : "border-red-600 bg-red-600"
-                        }`}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {item.imageUrl && (
+                      <img
+                        src={item.imageUrl}
+                        alt={item.name}
+                        loading="lazy"
+                        className="h-11 w-11 shrink-0 rounded-xl object-cover border border-[var(--border-subtle)]"
                       />
-                      <span className="text-xs font-bold truncate">{item.name}</span>
+                    )}
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`h-2.5 w-2.5 rounded-sm border shrink-0 ${
+                            item.isVeg ? "border-green-600 bg-green-600" : "border-red-600 bg-red-600"
+                          }`}
+                        />
+                        <span className="text-xs font-bold truncate">{item.name}</span>
+                      </div>
+                      <p className="font-mono text-xs text-[var(--text-muted)] mt-0.5">
+                        {formatMoney(item.price, settings.currencySymbol, settings.locale)}
+                      </p>
                     </div>
-                    <p className="font-mono text-xs text-[var(--text-muted)] mt-0.5">
-                      {formatMoney(item.price, settings.currencySymbol, settings.locale)}
-                    </p>
                   </div>
 
                   {qty === 0 ? (

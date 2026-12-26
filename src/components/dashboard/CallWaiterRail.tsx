@@ -60,6 +60,11 @@ export function CallWaiterRail({ calls, tick: _tick, onUpdate }: CallWaiterRailP
                       <Clock className="h-3 w-3" />
                       {formatElapsed(call.createdAt)}
                     </span>
+                    {call.claimedByName && (
+                      <span className="rounded-full bg-[var(--text-primary)] px-2.5 py-0.5 text-[10px] font-extrabold text-[var(--bg-surface)]">
+                        Claimed by {call.claimedByName}
+                      </span>
+                    )}
                   </div>
                   {call.note && (
                     <p className="text-xs opacity-90 truncate mt-0.5">{call.note}</p>

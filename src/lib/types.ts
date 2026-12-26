@@ -186,8 +186,20 @@ export interface WaiterCallDTO {
   reason: "WATER" | "BILL" | "CUTLERY" | "HELP" | string;
   note: string | null;
   status: "OPEN" | "ACKNOWLEDGED" | "RESOLVED" | string;
+  claimedById?: string | null;
+  claimedByName?: string | null;
   createdAt: string;
   resolvedAt: string | null;
+}
+
+export interface StaffMemberDTO {
+  id: string;
+  name: string;
+  phone: string | null;
+  role: "WAITER" | "KITCHEN" | "MANAGER" | string;
+  assignedTables: string;
+  isActive: boolean;
+  createdAt: string;
 }
 
 export interface RatingDTO {
@@ -236,6 +248,7 @@ export interface DashboardSnapshot {
   orders: OrderDTO[];
   customers: CustomerDTO[];
   waiterCalls: WaiterCallDTO[];
+  staff: StaffMemberDTO[];
   ratings: RatingDTO[];
   accounting: AccountingSummaryDTO;
 }

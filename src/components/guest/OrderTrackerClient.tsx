@@ -26,6 +26,7 @@ import {
 import { DrawerSheet } from "@/components/ui/DrawerSheet";
 import { BirthdayPicker } from "@/components/ui/BirthdayPicker";
 import { ConfettiBurst, ReviewThankYouBurst } from "./CelebrationMotion";
+import { WaitingLounge } from "./WaitingLounge";
 import { useTheme } from "@/components/ThemeProvider";
 import { formatMoney } from "@/lib/format";
 
@@ -659,6 +660,11 @@ export function OrderTrackerClient({
               </motion.div>
             )}
           </AnimatePresence>
+
+          {/* Fun Waiting Lounge while order is Queued or In Process */}
+          {(order.status === "QUEUED" || order.status === "IN_PROCESS") && (
+            <WaitingLounge tableCode={order.table?.code ?? tableCode} />
+          )}
 
           {/* Payment Verification Status Pill */}
           {order.status !== "AWAITING_PAYMENT" && (

@@ -51,6 +51,7 @@ import { QuickOrderDrawer } from "./QuickOrderDrawer";
 import { MenuManagerDrawer } from "./MenuManagerDrawer";
 import { QrCardsDrawer } from "./QrCardsDrawer";
 import { SettingsDrawer } from "./SettingsDrawer";
+import { StaffManagerDrawer } from "./StaffManagerDrawer";
 import { ThermalPrintSheet } from "./ThermalPrintSheet";
 
 type TabId = "queue" | "tables" | "history" | "customers" | "reports";
@@ -100,6 +101,7 @@ export function DashboardShell({ initialSnapshot }: { initialSnapshot: Dashboard
   const [quickOrderOpen, setQuickOrderOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
+  const [staffOpen, setStaffOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [printState, setPrintState] = useState<{ order: OrderDTO | null; mode: "KOT" | "RECEIPT" }>({
     order: null,
@@ -429,6 +431,14 @@ export function DashboardShell({ initialSnapshot }: { initialSnapshot: Dashboard
             </button>
             <button
               type="button"
+              onClick={() => setStaffOpen(true)}
+              className="flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            >
+              <Users className="h-4 w-4" />
+              Staff &amp; Waiter App
+            </button>
+            <button
+              type="button"
               onClick={() => setSettingsOpen(true)}
               className="flex h-10 w-full items-center gap-2.5 rounded-xl px-3 text-xs font-semibold text-[var(--text-muted)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
             >
@@ -701,6 +711,12 @@ export function DashboardShell({ initialSnapshot }: { initialSnapshot: Dashboard
                       onClick: () => setQrOpen(true),
                     },
                     {
+                      title: "Staff & Waiter App (/staff)",
+                      desc: "Add waiters/staff with 4-digit PINs — live Waiter Calls without financial access",
+                      icon: <Users className="h-5 w-5 text-[var(--accent)]" />,
+                      onClick: () => setStaffOpen(true),
+                    },
+                    {
                       title: "Brand, UPI & Warm Messages",
                       desc: "Restaurant name, theme colors, GST, UPI ID, queue messages & PIN",
                       icon: <Settings className="h-5 w-5 text-[var(--accent)]" />,
@@ -908,6 +924,13 @@ export function DashboardShell({ initialSnapshot }: { initialSnapshot: Dashboard
           onOpenChange={setQrOpen}
           tables={data.tables}
           settings={settings}
+        />
+
+        <StaffManagerDrawer
+          open={staffOpen}
+          onOpenChange={setStaffOpen}
+          staff={data.staff}
+          onRefresh={() => void refreshDashboard()}
         />
 
         <SettingsDrawer

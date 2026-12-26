@@ -12,6 +12,7 @@ const patchItemSchema = z.object({
   isVeg: z.boolean().optional(),
   isAvailable: z.boolean().optional(),
   prepMinutes: z.number().int().min(1).max(120).optional(),
+  imageUrl: z.string().max(300000).nullable().optional(),
   modifiersJson: z.string().optional(),
 });
 

@@ -12,6 +12,7 @@ const createItemSchema = z.object({
   isVeg: z.boolean().default(true),
   isAvailable: z.boolean().default(true),
   prepMinutes: z.number().int().min(1).max(120).default(10),
+  imageUrl: z.string().max(300000).nullable().optional(),
   modifiersJson: z.string().optional().default("[]"),
 });
 
