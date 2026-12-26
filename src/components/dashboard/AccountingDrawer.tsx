@@ -17,6 +17,7 @@ import type { AccountingSummaryDTO, RatingDTO, SerializedSettings } from "@/lib/
 import { DrawerSheet } from "@/components/ui/DrawerSheet";
 import { EXPENSE_CATEGORIES } from "@/lib/copy";
 import { formatMoney } from "@/lib/format";
+import { ZReportPanel } from "./ZReportPanel";
 
 interface AccountingDrawerProps {
   open: boolean;
@@ -35,6 +36,7 @@ export function AccountingDrawer({
   settings,
   onRefresh,
 }: AccountingDrawerProps) {
+  const [drawerTab, setDrawerTab] = useState<"pnl" | "zreport">("pnl");
   const [range, setRange] = useState<"today" | "7d" | "30d">("today");
   const [data, setData] = useState<AccountingSummaryDTO>(initialAccounting);
   const [expCategory, setExpCategory] = useState(EXPENSE_CATEGORIES[0]);
@@ -105,23 +107,57 @@ export function AccountingDrawer({
       }
     >
       <div className="space-y-5">
-        {/* Range Switch */}
-        <div className="inline-flex rounded-2xl bg-[var(--bg-elevated)] p-1 border border-[var(--border-subtle)]">
-          {(["today", "7d", "30d"] as const).map((r) => (
+        {/* Drawer Tab Switch: P&L vs Day-End Z-Report */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-2xl bg-[var(--bg-elevated)] p-1 border border-[var(--border-subtle)]">
             <button
-              key={r}
               type="button"
-              onClick={() => void loadRange(r)}
+              onClick={() => setDrawerTab("pnl")}
               className={`min-h-10 rounded-xl px-4 text-xs font-bold transition ${
-                range === r
+                drawerTab === "pnl"
                   ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm"
                   : "text-[var(--text-muted)]"
               }`}
             >
-              {r === "today" ? "Today" : r === "7d" ? "Last 7 Days" : "Last 30 Days"}
+              P&amp;L Overview
             </button>
-          ))}
+            <button
+              type="button"
+              onClick={() => setDrawerTab("zreport")}
+              className={`min-h-10 rounded-xl px-4 text-xs font-bold transition ${
+                drawerTab === "zreport"
+                  ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm"
+                  : "text-[var(--text-muted)]"
+              }`}
+            >
+              Day-End Z-Report
+            </button>
+          </div>
+
+          {drawerTab === "pnl" && (
+            <div className="inline-flex rounded-2xl bg-[var(--bg-elevated)] p-1 border border-[var(--border-subtle)]">
+              {(["today", "7d", "30d"] as const).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => void loadRange(r)}
+                  className={`min-h-10 rounded-xl px-3 text-xs font-bold transition ${
+                    range === r
+                      ? "bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-sm"
+                      : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  {r === "today" ? "Today" : r === "7d" ? "7d" : "30d"}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
+
+        {drawerTab === "zreport" ? (
+          <ZReportPanel settings={settings} />
+        ) : (
+          <>
 
         {/* Summary KPIs */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -291,6 +327,8 @@ export function AccountingDrawer({
             ))}
           </div>
         </div>
+          </>
+        )}
       </div>
     </DrawerSheet>
   );

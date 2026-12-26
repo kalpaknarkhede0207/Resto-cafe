@@ -181,40 +181,74 @@ export function StaffManagerDrawer({
             <Users className="h-3.5 w-3.5" />
             Team ({staff.length})
           </p>
-          {staff.map((m) => (
+          {staff.map((m) => {
+            const ack = m.avgAckSeconds ?? null;
+            const slaLabel =
+              ack === null ? "No calls yet" : ack < 60 ? `${ack}s` : `${Math.round(ack / 60)}m ${ack % 60}s`;
+            const slaTone =
+              ack === null
+                ? "bg-[var(--bg-surface)] text-[var(--text-muted)]"
+                : ack < 60
+                ? "bg-[var(--status-ok-bg)] text-[var(--status-ok)]"
+                : ack <= 180
+                ? "bg-[var(--status-warn-bg)] text-[var(--status-warn)]"
+                : "bg-[var(--status-urgent-bg)] text-[var(--status-urgent)]";
+
+            return (
             <div
               key={m.id}
-              className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5"
+              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3.5 py-2.5 space-y-2"
             >
-              <div className="min-w-0">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-extrabold">{m.name}</span>
-                  <span className="rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent)]">
-                    {m.role}
-                  </span>
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-xs font-extrabold">{m.name}</span>
+                    <span className="rounded-full bg-[var(--bg-surface)] px-2 py-0.5 text-[10px] font-bold text-[var(--accent)]">
+                      {m.role}
+                    </span>
+                    {m.activeShift && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--status-ok-bg)] px-2 py-0.5 text-[9px] font-extrabold text-[var(--status-ok)]">
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--status-ok)] animate-pulse" />
+                        On Shift
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-[var(--text-muted)] font-mono">
+                    Tables: {m.assignedTables}
+                    {m.phone ? ` • ${m.phone}` : ""}
+                  </p>
                 </div>
-                <p className="text-[11px] text-[var(--text-muted)] font-mono">
-                  Tables: {m.assignedTables}
-                  {m.phone ? ` • ${m.phone}` : ""}
-                </p>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Switch
+                    checked={m.isActive}
+                    onCheckedChange={(v) => void toggleActive(m, v)}
+                    label={`Toggle ${m.name}`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void deleteStaff(m.id)}
+                    aria-label={`Remove ${m.name}`}
+                    className="p-1.5 text-[var(--text-muted)] hover:text-[var(--status-urgent)]"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
-                <Switch
-                  checked={m.isActive}
-                  onCheckedChange={(v) => void toggleActive(m, v)}
-                  label={`Toggle ${m.name}`}
-                />
-                <button
-                  type="button"
-                  onClick={() => void deleteStaff(m.id)}
-                  aria-label={`Remove ${m.name}`}
-                  className="p-1.5 text-[var(--text-muted)] hover:text-[var(--status-urgent)]"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
+
+              <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t border-dashed border-[var(--border-subtle)] text-[10px] font-bold">
+                <span className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2 py-0.5 font-mono">
+                  Hrs: {(m.hoursToday ?? 0).toFixed(1)}h today / {(m.hours7d ?? 0).toFixed(1)}h (7d)
+                </span>
+                <span className="rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2 py-0.5 font-mono">
+                  Calls (7d): {m.callsHandled7d ?? 0}
+                </span>
+                <span className={`rounded-full px-2 py-0.5 font-mono ${slaTone}`}>
+                  Avg Response: {slaLabel}
+                </span>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </DrawerSheet>

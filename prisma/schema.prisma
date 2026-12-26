@@ -109,9 +109,13 @@ model MenuItem {
   isVeg         Boolean      @default(true)
   isAvailable   Boolean      @default(true)
   prepMinutes   Int          @default(10)
-  imageUrl      String?
-  modifiersJson String       @default("[]")
-  orderItems    OrderItem[]
+  imageUrl          String?
+  modifiersJson     String         @default("[]")
+  trackInventory    Boolean        @default(false)
+  stockQty          Int?
+  lowStockThreshold Int            @default(5)
+  orderItems        OrderItem[]
+  inventoryLogs     InventoryLog[]
 }
 
 model Customer {
@@ -213,9 +217,10 @@ model WaiterCall {
   note          String?
   status        String     @default("OPEN")
   claimedById   String?
-  claimedByName String?
-  createdAt     DateTime   @default(now())
-  resolvedAt    DateTime?
+  claimedByName  String?
+  acknowledgedAt DateTime?
+  createdAt      DateTime   @default(now())
+  resolvedAt     DateTime?
 
   @@index([status, createdAt])
 }
@@ -228,8 +233,9 @@ model StaffMember {
   role           String   @default("WAITER")
   pinHash        String
   assignedTables String   @default("ALL")
-  isActive       Boolean  @default(true)
-  createdAt      DateTime @default(now())
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  shifts         StaffShift[]
 }
 
 model Rating {
@@ -268,4 +274,56 @@ model DailyCounter {
   updatedAt    DateTime @updatedAt
 
   @@unique([restaurantId, scope, dateKey])
+}
+
+model CashRegisterSession {
+  id                String    @id @default(cuid())
+  restaurantId      String    @default("default")
+  dateKey           String
+  status            String    @default("OPEN")
+  openingCash       Float     @default(0)
+  closingCashActual Float?
+  expectedCash      Float     @default(0)
+  variance          Float?
+  cashSales         Float     @default(0)
+  upiSales          Float     @default(0)
+  udhaarAdded       Float     @default(0)
+  cashExpenses      Float     @default(0)
+  totalOrders       Int       @default(0)
+  totalRevenue      Float     @default(0)
+  totalTax          Float     @default(0)
+  totalDiscount     Float     @default(0)
+  note              String?
+  openedAt          DateTime  @default(now())
+  closedAt          DateTime?
+
+  @@unique([restaurantId, dateKey])
+  @@index([restaurantId, openedAt])
+}
+
+model InventoryLog {
+  id           String   @id @default(cuid())
+  restaurantId String   @default("default")
+  menuItemId   String
+  menuItem     MenuItem @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  delta        Int
+  reason       String
+  stockAfter   Int
+  note         String?
+  createdAt    DateTime @default(now())
+
+  @@index([menuItemId, createdAt])
+}
+
+model StaffShift {
+  id           String      @id @default(cuid())
+  restaurantId String      @default("default")
+  staffId      String
+  staff        StaffMember @relation(fields: [staffId], references: [id], onDelete: Cascade)
+  clockInAt    DateTime    @default(now())
+  clockOutAt   DateTime?
+  note         String?
+
+  @@index([staffId, clockInAt])
+  @@index([restaurantId, clockOutAt])
 }

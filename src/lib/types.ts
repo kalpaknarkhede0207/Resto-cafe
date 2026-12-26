@@ -67,6 +67,33 @@ export interface PromoOfferDTO {
   rewardText: string | null;
   isActive: boolean;
   createdAt: string;
+  activeShift?: { id: string; clockInAt: string } | null;
+  hoursToday?: number;
+  hours7d?: number;
+  callsHandled7d?: number;
+  avgAckSeconds?: number | null;
+  avgResolveSeconds?: number | null;
+}
+
+export interface CashRegisterSessionDTO {
+  id: string;
+  dateKey: string;
+  status: "OPEN" | "CLOSED" | string;
+  openingCash: number;
+  closingCashActual: number | null;
+  expectedCash: number;
+  variance: number | null;
+  cashSales: number;
+  upiSales: number;
+  udhaarAdded: number;
+  cashExpenses: number;
+  totalOrders: number;
+  totalRevenue: number;
+  totalTax: number;
+  totalDiscount: number;
+  note: string | null;
+  openedAt: string;
+  closedAt: string | null;
 }
 
 export interface FloorTableDTO {
@@ -96,6 +123,9 @@ export interface MenuItemDTO {
   prepMinutes: number;
   imageUrl: string | null;
   modifiersJson: string;
+  trackInventory?: boolean;
+  stockQty?: number | null;
+  lowStockThreshold?: number;
 }
 
 export interface MenuCategoryDTO {
@@ -204,6 +234,33 @@ export interface StaffMemberDTO {
   assignedTables: string;
   isActive: boolean;
   createdAt: string;
+  activeShift?: { id: string; clockInAt: string } | null;
+  hoursToday?: number;
+  hours7d?: number;
+  callsHandled7d?: number;
+  avgAckSeconds?: number | null;
+  avgResolveSeconds?: number | null;
+}
+
+export interface CashRegisterSessionDTO {
+  id: string;
+  dateKey: string;
+  status: "OPEN" | "CLOSED" | string;
+  openingCash: number;
+  closingCashActual: number | null;
+  expectedCash: number;
+  variance: number | null;
+  cashSales: number;
+  upiSales: number;
+  udhaarAdded: number;
+  cashExpenses: number;
+  totalOrders: number;
+  totalRevenue: number;
+  totalTax: number;
+  totalDiscount: number;
+  note: string | null;
+  openedAt: string;
+  closedAt: string | null;
 }
 
 export interface RatingDTO {

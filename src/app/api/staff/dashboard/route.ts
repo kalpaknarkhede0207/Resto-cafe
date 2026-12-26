@@ -12,7 +12,7 @@ export async function GET() {
   }
 
   // Staff dashboard intentionally excludes all financial totals, Udhaar, settings & customer CRM.
-  const [settings, waiterCalls, activeOrders, tables] = await Promise.all([
+  const [settings, waiterCalls, activeOrders, tables, activeShift] = await Promise.all([
     prisma.restaurantSettings.findUnique({
       where: { id: "default" },
       select: { name: true, monogram: true, accentPreset: true },
@@ -33,6 +33,11 @@ export async function GET() {
     prisma.floorTable.findMany({
       orderBy: { code: "asc" },
       select: { id: true, code: true, label: true, seats: true, status: true },
+    }),
+    prisma.staffShift.findFirst({
+      where: { staffId: session.id, clockOutAt: null },
+      orderBy: { clockInAt: "desc" },
+      select: { id: true, clockInAt: true },
     }),
   ]);
 
@@ -67,5 +72,8 @@ export async function GET() {
       createdAt: o.createdAt.toISOString(),
     })),
     tables,
+    activeShift: activeShift
+      ? { id: activeShift.id, clockInAt: activeShift.clockInAt.toISOString() }
+      : null,
   });
 }

@@ -3,6 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { birthdayDateFromDayMonth, calculateBillTotals } from "@/lib/format";
 import { nextCounterValue } from "@/lib/counters";
+import { decrementStockForItems, InventoryError } from "@/lib/inventory";
+import { liveBus } from "@/lib/events";
 import { PricingError, resolveOrderItems } from "@/lib/order-pricing";
 import { enforceRateLimit, PUBLIC_ORDER_RULE } from "@/lib/rate-limit";
 
@@ -94,8 +96,19 @@ export async function POST(request: Request) {
       }
     }
 
-    // Create atomically inside one transaction: conditional stamp debit + monotonic order/KOT numbers.
+    // Create atomically inside one transaction: stock decrement + conditional stamp debit + monotonic order/KOT numbers.
+    let stockChangedIds: string[] = [];
     const order = await prisma.$transaction(async (tx) => {
+      stockChangedIds = await decrementStockForItems(
+        tx,
+        orderItemsData.map((i) => ({
+          menuItemId: i.menuItemId,
+          name: i.name,
+          quantity: i.quantity,
+        })),
+        `QR ${normalizedCode}`
+      );
+
       let discountAmt = 0;
       let appliedStampRedeem = false;
 
@@ -156,6 +169,10 @@ export async function POST(request: Request) {
       });
     });
 
+    if (stockChangedIds.length > 0) {
+      liveBus.emit("menu:updated", { ids: stockChangedIds });
+    }
+
     return NextResponse.json(
       {
         order,
@@ -166,6 +183,9 @@ export async function POST(request: Request) {
       { status: 201 }
     );
   } catch (err) {
+    if (err instanceof InventoryError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     console.error("Public order error:", err);
     return NextResponse.json({ error: "Could not place order" }, { status: 500 });
   }

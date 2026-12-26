@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "prisma generate && next build",
     "start": "node scripts/db-start.mjs && next start",
-    "test": "tsx --test tests/hardening.test.ts",
+    "test": "tsx --test tests/hardening.test.ts tests/phase2.test.ts",
     "lint": "next lint",
     "db:push": "prisma db push",
     "db:seed": "tsx prisma/seed.ts",

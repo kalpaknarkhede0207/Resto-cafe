@@ -2,10 +2,11 @@
 
 import React, { useEffect, useState } from "react";
 import { Award, Banknote, CheckCircle2, Printer, QrCode, Split, Wallet } from "lucide-react";
-import type { CustomerDTO, OfferConfigDTO, OrderDTO, SerializedSettings } from "@/lib/types";
+import type { CustomerDTO, FloorTableDTO, OfferConfigDTO, OrderDTO, SerializedSettings } from "@/lib/types";
 import { DrawerSheet } from "@/components/ui/DrawerSheet";
 import { BirthdayPicker } from "@/components/ui/BirthdayPicker";
 import { calculateBillTotals, formatMoney } from "@/lib/format";
+import { computeEqualSplitShares } from "@/lib/split-bill";
 import { buildUpiUri } from "@/lib/upi";
 
 interface BillingDrawerProps {
@@ -15,6 +16,8 @@ interface BillingDrawerProps {
   settings: SerializedSettings;
   offer: OfferConfigDTO;
   customers: CustomerDTO[];
+  tables?: FloorTableDTO[];
+  onRefresh?: () => void;
   onSettled: (settledOrder: OrderDTO) => void;
   onPrintReceipt: (order: OrderDTO) => void;
 }
@@ -26,6 +29,8 @@ export function BillingDrawer({
   settings,
   offer,
   customers,
+  tables = [],
+  onRefresh,
   onSettled,
   onPrintReceipt,
 }: BillingDrawerProps) {
@@ -43,6 +48,65 @@ export function BillingDrawer({
   const [qrUrl, setQrUrl] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [targetTableId, setTargetTableId] = useState("");
+  const [splitOpen, setSplitOpen] = useState(false);
+  const [splitMode, setSplitMode] = useState<"ITEMS" | "EQUAL">("EQUAL");
+  const [equalWays, setEqualWays] = useState(2);
+  const [splitQty, setSplitQty] = useState<Record<string, number>>({});
+  const [splitCopied, setSplitCopied] = useState(false);
+
+  const handleTransfer = async () => {
+    if (!order || !targetTableId || targetTableId === order.tableId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/orders/${order.id}/transfer`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetTableId }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || "Could not move table");
+        return;
+      }
+      onRefresh?.();
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleItemSplit = async () => {
+    if (!order) return;
+    const items = Object.entries(splitQty)
+      .filter(([, q]) => q > 0)
+      .map(([orderItemId, quantity]) => ({ orderItemId, quantity }));
+    if (items.length === 0) {
+      setError("Select at least 1 item to split off.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/orders/${order.id}/split`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "ITEMS", items }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setError(json.error || "Could not split bill");
+        return;
+      }
+      setSplitQty({});
+      setSplitOpen(false);
+      onRefresh?.();
+      onOpenChange(false);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     if (order) {
@@ -389,6 +453,171 @@ export function BillingDrawer({
             {error}
           </p>
         )}
+
+        {/* Table Transfer & Split Bill Controls */}
+        <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-3 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--text-muted)]">
+              Table &amp; Bill Tools
+            </span>
+            <button
+              type="button"
+              onClick={() => setSplitOpen((v) => !v)}
+              className="inline-flex h-8 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-[11px] font-bold hover:border-[var(--accent)]"
+            >
+              <Split className="h-3.5 w-3.5 text-[var(--accent)]" />
+              {splitOpen ? "Hide Split" : "Split Bill"}
+            </button>
+          </div>
+
+          {tables.length > 1 && (
+            <div className="flex items-center gap-2">
+              <select
+                value={targetTableId}
+                onChange={(e) => setTargetTableId(e.target.value)}
+                className="h-9 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs font-semibold"
+              >
+                <option value="">Move order to another table...</option>
+                {tables
+                  .filter((t) => t.id !== order.tableId)
+                  .map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.code} — {t.label} ({t.status === "EMPTY" ? "Free" : "Occupied"})
+                    </option>
+                  ))}
+              </select>
+              <button
+                type="button"
+                disabled={!targetTableId || busy}
+                onClick={() => void handleTransfer()}
+                className="h-9 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-xs font-bold hover:border-[var(--accent)] disabled:opacity-40"
+              >
+                Move
+              </button>
+            </div>
+          )}
+
+          {splitOpen && (
+            <div className="pt-2 border-t border-dashed border-[var(--border-subtle)] space-y-2.5">
+              <div className="inline-flex rounded-xl bg-[var(--bg-surface)] p-0.5 border border-[var(--border-subtle)]">
+                <button
+                  type="button"
+                  onClick={() => setSplitMode("EQUAL")}
+                  className={`rounded-lg px-3 py-1.5 text-[11px] font-bold ${
+                    splitMode === "EQUAL" ? "bg-[var(--accent)] text-white" : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  Equal Share
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSplitMode("ITEMS")}
+                  className={`rounded-lg px-3 py-1.5 text-[11px] font-bold ${
+                    splitMode === "ITEMS" ? "bg-[var(--accent)] text-white" : "text-[var(--text-muted)]"
+                  }`}
+                >
+                  By Item
+                </button>
+              </div>
+
+              {splitMode === "EQUAL" ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-semibold text-[var(--text-muted)]">Split between</span>
+                    <div className="inline-flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEqualWays((w) => Math.max(2, w - 1))}
+                        className="h-7 w-7 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-bold"
+                      >
+                        −
+                      </button>
+                      <span className="font-mono font-extrabold w-14 text-center">{equalWays} ways</span>
+                      <button
+                        type="button"
+                        onClick={() => setEqualWays((w) => Math.min(10, w + 1))}
+                        className="h-7 w-7 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-bold"
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {computeEqualSplitShares(totals.total, equalWays).map((share, idx) => (
+                      <span
+                        key={idx}
+                        className="rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-2.5 py-1 font-mono text-[11px] font-bold"
+                      >
+                        P{idx + 1}: {formatMoney(share, settings.currencySymbol, settings.locale)}
+                      </span>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const shares = computeEqualSplitShares(totals.total, equalWays);
+                      const text = `Bill #${order.orderNumber} (${formatMoney(totals.total, settings.currencySymbol, settings.locale)}) split ${equalWays} ways: ${shares
+                        .map((s, i) => `P${i + 1} ${formatMoney(s, settings.currencySymbol, settings.locale)}`)
+                        .join(", ")}`;
+                      navigator.clipboard?.writeText(text);
+                      setSplitCopied(true);
+                      setTimeout(() => setSplitCopied(false), 1800);
+                    }}
+                    className="h-9 w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs font-bold"
+                  >
+                    {splitCopied ? "Copied share breakdown!" : "Copy Share Summary for WhatsApp"}
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {order.items.map((item) => {
+                    const picked = splitQty[item.id] ?? 0;
+                    return (
+                      <div key={item.id} className="flex items-center justify-between gap-2 text-xs">
+                        <span className="truncate">
+                          {item.name} <span className="text-[var(--text-muted)]">(x{item.quantity})</span>
+                        </span>
+                        <div className="inline-flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSplitQty((p) => ({ ...p, [item.id]: Math.max(0, (p[item.id] ?? 0) - 1) }))
+                            }
+                            className="h-7 w-7 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-bold"
+                          >
+                            −
+                          </button>
+                          <span className="font-mono font-bold w-5 text-center">{picked}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSplitQty((p) => ({
+                                ...p,
+                                [item.id]: Math.min(item.quantity, (p[item.id] ?? 0) + 1),
+                              }))
+                            }
+                            className="h-7 w-7 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] font-bold"
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleItemSplit()}
+                    className="h-9 w-full rounded-xl text-xs font-extrabold text-white"
+                    style={{ background: "var(--accent)" }}
+                  >
+                    Create Split Bill from Selected Items
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
 
         <button
           type="button"

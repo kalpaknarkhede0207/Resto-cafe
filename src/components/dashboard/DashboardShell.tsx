@@ -861,6 +861,8 @@ export function DashboardShell({ initialSnapshot }: { initialSnapshot: Dashboard
           settings={settings}
           offer={offer}
           customers={data.customers}
+          tables={data.tables}
+          onRefresh={() => void refreshDashboard()}
           onSettled={(settled) => {
             showToast(`Bill #${settled.orderNumber} settled (${settled.paymentMode})`);
             void refreshDashboard();

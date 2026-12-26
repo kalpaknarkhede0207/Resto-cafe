@@ -57,8 +57,39 @@ export function MenuManagerDrawer({
   const [isVeg, setIsVeg] = useState(true);
   const [editingPhotoId, setEditingPhotoId] = useState<string | null>(null);
   const [editPhotoUrl, setEditPhotoUrl] = useState("");
+  const [lowStockOnly, setLowStockOnly] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const editFileRef = useRef<HTMLInputElement>(null);
+
+  const toggleInventory = async (item: MenuItemDTO, trackInventory: boolean) => {
+    await fetch(`/api/menu/${item.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        trackInventory,
+        stockQty: trackInventory ? (item.stockQty ?? 10) : null,
+      }),
+    });
+    onRefresh();
+  };
+
+  const quickRestock = async (item: MenuItemDTO, delta: number) => {
+    await fetch("/api/inventory/restock", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ menuItemId: item.id, delta }),
+    });
+    onRefresh();
+  };
+
+  const updateThreshold = async (item: MenuItemDTO, lowStockThreshold: number) => {
+    await fetch(`/api/menu/${item.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lowStockThreshold: Math.max(0, lowStockThreshold) }),
+    });
+    onRefresh();
+  };
 
   React.useEffect(() => {
     if (!categoryId && categories[0]) setCategoryId(categories[0].id);
@@ -265,15 +296,42 @@ export function MenuManagerDrawer({
           </div>
         </form>
 
+        {/* Low Stock Filter */}
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[11px] text-[var(--text-muted)]">
+            Enable <strong>Track Stock</strong> on items like water bottles or ice cream to auto-hide when sold out.
+          </p>
+          <button
+            type="button"
+            onClick={() => setLowStockOnly((v) => !v)}
+            className={`shrink-0 rounded-full px-3 py-1 text-[11px] font-bold border transition ${
+              lowStockOnly
+                ? "border-[var(--status-warn)] bg-[var(--status-warn-bg)] text-[var(--status-warn)]"
+                : "border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+            }`}
+          >
+            {lowStockOnly ? "Showing Low Stock" : "Low Stock Only"}
+          </button>
+        </div>
+
         {/* Categories & items */}
         <div className="space-y-4">
-          {categories.map((cat) => (
+          {categories.map((cat) => {
+            const items = lowStockOnly
+              ? cat.items.filter(
+                  (i) =>
+                    i.trackInventory &&
+                    (i.stockQty ?? 0) <= (i.lowStockThreshold ?? 5)
+                )
+              : cat.items;
+            if (lowStockOnly && items.length === 0) return null;
+            return (
             <div key={cat.id}>
               <h3 className="text-xs font-extrabold uppercase tracking-wider text-[var(--text-muted)] mb-2">
-                {cat.name} ({cat.items.length})
+                {cat.name} ({items.length})
               </h3>
               <div className="space-y-2">
-                {cat.items.map((item) => (
+                {items.map((item) => (
                   <div
                     key={item.id}
                     className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-2.5 space-y-2"
@@ -326,6 +384,66 @@ export function MenuManagerDrawer({
                       </div>
                     </div>
 
+                    {/* Inventory & Low-Stock Auto-Hide Control */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-dashed border-[var(--border-subtle)] text-[10px]">
+                      <label className="inline-flex items-center gap-1.5 font-bold text-[var(--text-muted)] cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(item.trackInventory)}
+                          onChange={(e) => void toggleInventory(item, e.target.checked)}
+                          className="h-3.5 w-3.5 accent-[var(--accent)]"
+                        />
+                        Track Stock
+                      </label>
+
+                      {item.trackInventory && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span
+                            className={`rounded-full px-2 py-0.5 font-mono font-extrabold ${
+                              (item.stockQty ?? 0) === 0
+                                ? "bg-[var(--status-urgent-bg)] text-[var(--status-urgent)]"
+                                : (item.stockQty ?? 0) <= (item.lowStockThreshold ?? 5)
+                                ? "bg-[var(--status-warn-bg)] text-[var(--status-warn)]"
+                                : "bg-[var(--status-ok-bg)] text-[var(--status-ok)]"
+                            }`}
+                          >
+                            {(item.stockQty ?? 0) === 0 ? "Sold Out" : `${item.stockQty} left`}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => void quickRestock(item, -1)}
+                            className="h-6 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 font-mono font-bold"
+                          >
+                            -1
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void quickRestock(item, 5)}
+                            className="h-6 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 font-mono font-bold text-[var(--status-ok)]"
+                          >
+                            +5
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void quickRestock(item, 10)}
+                            className="h-6 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 font-mono font-bold text-[var(--status-ok)]"
+                          >
+                            +10
+                          </button>
+                          <label className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+                            Low≤
+                            <input
+                              type="number"
+                              min={0}
+                              defaultValue={item.lowStockThreshold ?? 5}
+                              onBlur={(e) => void updateThreshold(item, Number(e.target.value) || 0)}
+                              className="h-6 w-10 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 text-center font-mono"
+                            />
+                          </label>
+                        </div>
+                      )}
+                    </div>
+
                     {editingPhotoId === item.id && (
                       <div className="flex items-center gap-2 pt-1 border-t border-dashed border-[var(--border-subtle)]">
                         <input
@@ -362,7 +480,8 @@ export function MenuManagerDrawer({
                 ))}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </DrawerSheet>

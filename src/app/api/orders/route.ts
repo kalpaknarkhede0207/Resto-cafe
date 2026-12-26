@@ -5,6 +5,7 @@ import { requireAdmin } from "@/lib/auth";
 import { liveBus } from "@/lib/events";
 import { calculateBillTotals } from "@/lib/format";
 import { nextCounterValue } from "@/lib/counters";
+import { decrementStockForItems, InventoryError } from "@/lib/inventory";
 import { PricingError, resolveOrderItems } from "@/lib/order-pricing";
 import { getTodayKey } from "@/lib/queue";
 
@@ -100,7 +101,18 @@ export async function POST(request: Request) {
     const todayKey = getTodayKey();
     const now = new Date();
 
+    let stockChangedIds: string[] = [];
     const order = await prisma.$transaction(async (tx) => {
+      stockChangedIds = await decrementStockForItems(
+        tx,
+        orderItemsData.map((i) => ({
+          menuItemId: i.menuItemId,
+          name: i.name,
+          quantity: i.quantity,
+        })),
+        `POS ${parsed.data.source}`
+      );
+
       const [inProcessCount, nextOrderNumber, nextKotNumber, nextToken] = await Promise.all([
         tx.order.count({
           where: { status: { in: ["IN_PROCESS", "PREPARING"] } },
@@ -153,6 +165,10 @@ export async function POST(request: Request) {
       liveBus.emit("table:updated", { id: parsed.data.tableId, status: "ORDERING" });
     }
 
+    if (stockChangedIds.length > 0) {
+      liveBus.emit("menu:updated", { ids: stockChangedIds });
+    }
+
     liveBus.emit("order:created", {
       id: order.id,
       orderNumber: order.orderNumber,
@@ -161,6 +177,9 @@ export async function POST(request: Request) {
     liveBus.emit("queue:updated", { id: order.id, status: order.status });
     return NextResponse.json({ order }, { status: 201 });
   } catch (err) {
+    if (err instanceof InventoryError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     console.error("Create order error:", err);
     return NextResponse.json({ error: "Failed to create order" }, { status: 500 });
   }

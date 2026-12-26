@@ -14,6 +14,9 @@ const createItemSchema = z.object({
   prepMinutes: z.number().int().min(1).max(120).default(10),
   imageUrl: z.string().max(300000).nullable().optional(),
   modifiersJson: z.string().optional().default("[]"),
+  trackInventory: z.boolean().optional().default(false),
+  stockQty: z.number().int().min(0).max(100000).nullable().optional(),
+  lowStockThreshold: z.number().int().min(0).max(10000).optional().default(5),
 });
 
 export async function GET() {
@@ -27,7 +30,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireAdmin();
+  const auth = await requireAdmin(request);
   if (auth.error) return auth.error;
 
   const body = await request.json();

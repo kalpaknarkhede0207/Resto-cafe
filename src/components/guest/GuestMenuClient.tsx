@@ -688,6 +688,14 @@ export function GuestMenuClient({ tableCode }: GuestMenuClientProps) {
                               <Clock className="h-2.5 w-2.5" />
                               {item.prepMinutes}m
                             </span>
+                            {item.trackInventory &&
+                              typeof item.stockQty === "number" &&
+                              item.stockQty > 0 &&
+                              item.stockQty <= (item.lowStockThreshold ?? 5) && (
+                                <span className="rounded-full bg-[var(--status-warn-bg)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--status-warn)]">
+                                  Only {item.stockQty} left
+                                </span>
+                              )}
                           </div>
                           {item.description && (
                             <p className="mt-1.5 text-xs text-[var(--text-muted)] leading-snug line-clamp-2">

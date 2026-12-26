@@ -32,14 +32,29 @@ export async function PATCH(
   const claimName = staff?.name ?? (admin ? "Owner" : null);
   const claimId = staff?.id ?? null;
 
+  const existing = await prisma.waiterCall.findUnique({ where: { id } });
+  if (!existing) {
+    return NextResponse.json({ error: "Waiter call not found" }, { status: 404 });
+  }
+
+  const now = new Date();
   const updated = await prisma.waiterCall.update({
     where: { id },
     data: {
       status: parsed.data.status,
       ...(parsed.data.status === "ACKNOWLEDGED" && claimName
-        ? { claimedById: claimId, claimedByName: claimName }
+        ? {
+            claimedById: claimId,
+            claimedByName: claimName,
+            acknowledgedAt: existing.acknowledgedAt ?? now,
+          }
         : {}),
-      resolvedAt: parsed.data.status === "RESOLVED" ? new Date() : null,
+      ...(parsed.data.status === "RESOLVED"
+        ? {
+            acknowledgedAt: existing.acknowledgedAt ?? now,
+            resolvedAt: now,
+          }
+        : {}),
     },
     include: { table: { select: { id: true, code: true, label: true } } },
   });

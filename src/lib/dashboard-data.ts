@@ -1,5 +1,6 @@
 import { prisma } from "./prisma";
 import { attachQueueMeta } from "./queue";
+import { averageSeconds } from "./split-bill";
 import type {
   AccountingSummaryDTO,
   DashboardSnapshot,
@@ -259,6 +260,62 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
     stampRewardText: "Up to 50% Off Your Order!",
   };
 
+  const now = new Date();
+  const startToday = new Date(now);
+  startToday.setHours(0, 0, 0, 0);
+  const start7d = new Date(now.getTime() - 7 * 24 * 60 * 60_000);
+  const [shifts7d, calls7d] = await Promise.all([
+    prisma.staffShift.findMany({
+      where: { OR: [{ clockOutAt: null }, { clockInAt: { gte: start7d } }] },
+      orderBy: { clockInAt: "desc" },
+    }),
+    prisma.waiterCall.findMany({
+      where: { claimedById: { not: null }, createdAt: { gte: start7d } },
+      select: {
+        claimedById: true,
+        createdAt: true,
+        acknowledgedAt: true,
+        resolvedAt: true,
+      },
+    }),
+  ]);
+
+  const enrichedStaff = staffRows.map((s) => {
+    const mShifts = shifts7d.filter((sh) => sh.staffId === s.id);
+    const active = mShifts.find((sh) => !sh.clockOutAt) ?? null;
+    let msToday = 0;
+    let ms7d = 0;
+    for (const sh of mShifts) {
+      const end = sh.clockOutAt ? sh.clockOutAt.getTime() : now.getTime();
+      ms7d += Math.max(0, end - sh.clockInAt.getTime());
+      if (end > startToday.getTime()) {
+        msToday += Math.max(0, end - Math.max(sh.clockInAt.getTime(), startToday.getTime()));
+      }
+    }
+    const mCalls = calls7d.filter((c) => c.claimedById === s.id);
+    const ackSecs = mCalls.map((c) =>
+      c.acknowledgedAt ? (c.acknowledgedAt.getTime() - c.createdAt.getTime()) / 1000 : null
+    );
+    const resSecs = mCalls.map((c) =>
+      c.resolvedAt ? (c.resolvedAt.getTime() - c.createdAt.getTime()) / 1000 : null
+    );
+    return {
+      id: s.id,
+      name: s.name,
+      phone: s.phone,
+      role: s.role,
+      assignedTables: s.assignedTables,
+      isActive: s.isActive,
+      createdAt: s.createdAt.toISOString(),
+      activeShift: active ? { id: active.id, clockInAt: active.clockInAt.toISOString() } : null,
+      hoursToday: Number((msToday / 3_600_000).toFixed(2)),
+      hours7d: Number((ms7d / 3_600_000).toFixed(2)),
+      callsHandled7d: mCalls.length,
+      avgAckSeconds: averageSeconds(ackSecs),
+      avgResolveSeconds: averageSeconds(resSecs),
+    };
+  });
+
   const openWaiterTableIds = new Set(waiterCalls.map((w) => w.tableId));
 
   const enrichedTables = tables.map((t) => {
@@ -334,6 +391,9 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
         prepMinutes: m.prepMinutes,
         imageUrl: m.imageUrl,
         modifiersJson: m.modifiersJson,
+        trackInventory: m.trackInventory,
+        stockQty: m.stockQty,
+        lowStockThreshold: m.lowStockThreshold,
       })),
     })),
     orders: attachQueueMeta(
@@ -418,15 +478,7 @@ export async function getDashboardSnapshot(): Promise<DashboardSnapshot> {
       createdAt: w.createdAt.toISOString(),
       resolvedAt: w.resolvedAt ? w.resolvedAt.toISOString() : null,
     })),
-    staff: staffRows.map((s) => ({
-      id: s.id,
-      name: s.name,
-      phone: s.phone,
-      role: s.role,
-      assignedTables: s.assignedTables,
-      isActive: s.isActive,
-      createdAt: s.createdAt.toISOString(),
-    })),
+    staff: enrichedStaff,
     ratings: ratings.map((r) => ({
       id: r.id,
       orderId: r.orderId,

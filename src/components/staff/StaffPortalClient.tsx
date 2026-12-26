@@ -100,6 +100,8 @@ export function StaffPortalClient({
 
   const [calls, setCalls] = useState<StaffCall[]>([]);
   const [orders, setOrders] = useState<StaffOrder[]>([]);
+  const [activeShift, setActiveShift] = useState<{ id: string; clockInAt: string } | null>(null);
+  const [shiftBusy, setShiftBusy] = useState(false);
   const [connected, setConnected] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const soundRef = useRef(true);
@@ -134,6 +136,7 @@ export function StaffPortalClient({
       setMember(data.member);
       setCalls(data.waiterCalls ?? []);
       setOrders(data.orders ?? []);
+      setActiveShift(data.activeShift ?? null);
     }
     setChecking(false);
   }, []);
@@ -193,6 +196,24 @@ export function StaffPortalClient({
   const handleLogout = async () => {
     await fetch("/api/staff/logout", { method: "POST" });
     setMember(null);
+    setActiveShift(null);
+  };
+
+  const toggleShift = async () => {
+    setShiftBusy(true);
+    try {
+      const action = activeShift ? "CLOCK_OUT" : "CLOCK_IN";
+      const res = await fetch("/api/staff/shift", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      if (res.ok) {
+        await loadDashboard();
+      }
+    } finally {
+      setShiftBusy(false);
+    }
   };
 
   if (checking) {
@@ -342,6 +363,36 @@ export function StaffPortalClient({
       </header>
 
       <main className="mx-auto max-w-xl px-4 pt-4 space-y-3">
+        {/* Shift Clock-In / Clock-Out Bar */}
+        <div className="flex items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  activeShift ? "bg-[var(--status-ok)] animate-pulse" : "bg-[var(--text-muted)]"
+                }`}
+              />
+              <span className="text-xs font-extrabold">
+                {activeShift ? "On Shift" : "Not Clocked In"}
+              </span>
+            </div>
+            {activeShift && (
+              <p className="text-[11px] font-mono text-[var(--text-muted)]">
+                Started {formatElapsed(activeShift.clockInAt)} ago
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={shiftBusy}
+            onClick={() => void toggleShift()}
+            className="h-9 rounded-xl px-3.5 text-xs font-extrabold text-white transition active:scale-95 disabled:opacity-60"
+            style={{ background: activeShift ? "#B45309" : "#15803D" }}
+          >
+            {shiftBusy ? "..." : activeShift ? "Clock Out" : "Clock In"}
+          </button>
+        </div>
+
         {/* Tabs */}
         <div className="grid grid-cols-2 gap-2 rounded-2xl bg-[var(--bg-surface)] p-1 border border-[var(--border-subtle)]">
           <button

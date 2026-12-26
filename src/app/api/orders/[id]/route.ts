@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin } from "@/lib/auth";
 import { liveBus } from "@/lib/events";
+import { restoreStockForOrder } from "@/lib/inventory";
 
 const patchOrderSchema = z.object({
   status: z
@@ -73,7 +74,18 @@ export async function DELETE(
   if (auth.error) return auth.error;
 
   const { id } = await context.params;
-  await prisma.order.update({ where: { id }, data: { status: "CANCELLED" } });
+  const restoredIds = await prisma.$transaction(async (tx) => {
+    const claimed = await tx.order.updateMany({
+      where: { id, status: { not: "CANCELLED" } },
+      data: { status: "CANCELLED" },
+    });
+    if (claimed.count === 0) return [];
+    return restoreStockForOrder(tx, id);
+  });
+
+  if (restoredIds.length > 0) {
+    liveBus.emit("menu:updated", { ids: restoredIds });
+  }
   liveBus.emit("order:updated", { id, status: "CANCELLED" });
   return NextResponse.json({ ok: true });
 }
